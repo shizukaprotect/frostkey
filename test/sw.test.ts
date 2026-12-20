@@ -11,4 +11,5 @@ test("the service worker precaches every module the app loads", () => {
   assert.ok(modules.includes("dist/app.js"));
   assert.deepEqual(modules.filter((m) => !shell.includes(m)), [], "add these to SHELL in sw.js and bump CACHE");
   for (const f of ["index.html", "src/style.css", "manifest.webmanifest"]) assert.ok(shell.includes(f), f);
+  assert.match(sw, /dist\/vendor\/files\.json/, "vendored dependencies must be precached");
 });

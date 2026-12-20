@@ -1,12 +1,12 @@
 {
   "name": "frostkey",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Client-side crypto toolkit: password strength, generator, hashing, AES-256-GCM text encryption and JWT inspection.",
   "type": "module",
   "private": true,
   "license": "MIT",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/vendor.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.sw.json",
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.ts",
     "start": "npm run build && python3 -m http.server 8000",
@@ -18,5 +18,8 @@
   "devDependencies": {
     "typescript": "6.0.3",
     "playwright": "1.63.0"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.0"
   }
 }

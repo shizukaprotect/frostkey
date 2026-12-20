@@ -1,9 +1,11 @@
 // Key derivation: password -> AES-256-GCM key.
+// Argon2id comes from @noble/hashes (audited, dependency-free); see test/argon2.test.ts for the
+// RFC 9106 vectors and a cross-check against an independent implementation.
 // New payloads use Argon2id with the OWASP-recommended settings (19 MiB, 2 passes, 1 lane);
 // PBKDF2 stays available for the legacy formats. The choice and its parameters are written into
 // every payload header (9 bytes), so old data keeps decrypting when the defaults change.
 
-import { argon2 } from "./argon2.ts";
+import { argon2id } from "@noble/hashes/argon2.js";
 
 export type Kdf =
   | { id: "pbkdf2"; iterations: number }
@@ -21,7 +23,7 @@ export const LIMITS = {
 export type Argon2Fn = (password: Uint8Array, salt: Uint8Array, params: { m: number; t: number; p: number }) => Promise<Uint8Array>;
 
 // Runs on the calling thread by default; the app swaps in a Web Worker so the page stays responsive.
-let argon2Impl: Argon2Fn = async (password, salt, params) => argon2(password, salt, { ...params, len: 32, type: "argon2id" });
+let argon2Impl: Argon2Fn = async (password, salt, params) => argon2id(password, salt, { t: params.t, m: params.m, p: params.p, dkLen: 32 });
 
 export function useArgon2(fn: Argon2Fn): void {
   argon2Impl = fn;

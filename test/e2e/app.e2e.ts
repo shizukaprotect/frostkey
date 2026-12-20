@@ -219,5 +219,11 @@ test("works offline after the first visit", async () => {
   await page.click("#pp-no");
   await page.selectOption("#pp-lang", "tr");
   await page.waitForFunction(() => document.getElementById("pp-list")?.textContent === "2,127 words");
+  // encryption offline needs the worker and the vendored Argon2 from the cache
+  await page.click("[data-tab='encrypt']");
+  await page.fill("#enc-in", "çevrimdışı");
+  await page.fill("#enc-pw", "pw");
+  await page.click("#enc-btn");
+  await page.waitForFunction(() => (document.getElementById("enc-out") as HTMLTextAreaElement).value.startsWith("FK2."), null, { timeout: 30_000 });
   await ctx.close();
 });

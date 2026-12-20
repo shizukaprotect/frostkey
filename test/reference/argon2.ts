@@ -1,5 +1,7 @@
 // Argon2 (RFC 9106, version 0x13): Argon2d, Argon2i and Argon2id in plain TypeScript.
 // Verified against the RFC 9106 test vectors (see test/argon2.test.ts).
+// FrostKey uses @noble/hashes in the app; this independent implementation is kept as a test
+// reference, so the two can be checked against each other.
 //
 // Memory is one Uint32Array; every 64-bit word is a (low, high) pair of 32-bit integers, and a
 // 1 KiB block is 256 such integers. Lanes are processed one after another, slice by slice, which

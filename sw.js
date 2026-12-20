@@ -5,7 +5,7 @@
 // background (stale-while-revalidate), so a new deploy reaches users on their next visit.
 // Cross-origin requests (the opt-in breach check) are never cached or touched.
 
-const CACHE = "frostkey-v1.3.0";
+const CACHE = "frostkey-v1.4.0";
 const SHELL = [
   "./",
   "index.html",
@@ -15,8 +15,6 @@ const SHELL = [
   "dist/passphrase.js",
   "dist/i18n.js",
   "dist/kdf.js",
-  "dist/argon2.js",
-  "dist/blake2b.js",
   "dist/files.js",
   "dist/kdf-worker.js",
   "dist/wordlists/en.js",
@@ -29,7 +27,13 @@ const SHELL = [
 const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 
 sw.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => sw.skipWaiting()));
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    // vendored dependencies are listed by the build (scripts/vendor.mjs)
+    const vendor = await fetch("dist/vendor/files.json").then((r) => (r.ok ? r.json() : [])).catch(() => []);
+    await cache.addAll([...SHELL, "dist/vendor/files.json", ...vendor]);
+    await sw.skipWaiting();
+  })());
 });
 
 sw.addEventListener("activate", (event) => {
