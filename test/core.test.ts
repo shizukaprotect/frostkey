@@ -17,27 +17,54 @@ test("digest matches known SHA vectors", async () => {
   await assert.rejects(digest("MD5", "x"), /unsupported/);
 });
 
+const PB = { id: "pbkdf2", iterations: 100_000 } as const; // cheapest settings decryption accepts
+
+/** Builds a legacy FK1 payload the way FrostKey 1.0/1.1 did, to prove it still decrypts. */
+async function legacyFk1(text: string, password: string, iterations: number): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text)));
+  return `FK1.${Buffer.concat([salt, iv, ct]).toString("base64")}`;
+}
+
 test("encrypt/decrypt round trip, with unicode", async () => {
   const msg = "Gizli mesaj — şifreli ❄️";
-  const p = await encryptText(msg, "correct horse", FAST);
-  assert.match(p, /^FK1\./);
-  assert.equal(await decryptText(p, "correct horse", FAST), msg);
+  const p = await encryptText(msg, "correct horse", PB);
+  assert.match(p, /^FK2\./);
+  assert.equal(await decryptText(p, "correct horse"), msg);
+});
+
+test("Argon2id is the default and is recorded in the payload", async () => {
+  const p = await encryptText("argon", "pw", { id: "argon2id", m: 8192, t: 1, p: 1 });
+  const header = Buffer.from(p.slice(4), "base64");
+  assert.equal(header[0], 2); // kdf id: argon2id
+  assert.equal(await decryptText(p, "pw"), "argon");
+});
+
+test("legacy FK1 payloads still decrypt", async () => {
+  assert.equal(await decryptText(await legacyFk1("eski", "pw", 1_000), "pw", 1_000), "eski");
 });
 
 test("every encryption uses a fresh salt and IV", async () => {
-  const a = await encryptText("same", "pw", FAST);
-  const b = await encryptText("same", "pw", FAST);
+  const a = await encryptText("same", "pw", PB);
+  const b = await encryptText("same", "pw", PB);
   assert.notEqual(a, b);
 });
 
-test("wrong password and tampering are rejected", async () => {
-  const p = await encryptText("secret", "pw", FAST);
-  await assert.rejects(decryptText(p, "nope", FAST), /wrong password/);
+test("wrong password, tampering and swapped settings are rejected", async () => {
+  const p = await encryptText("secret", "pw", PB);
+  await assert.rejects(decryptText(p, "nope"), /wrong password/);
   const body = Buffer.from(p.slice(4), "base64");
-  body[body.length - 1] ^= 1;
-  await assert.rejects(decryptText(`FK1.${body.toString("base64")}`, "pw", FAST), /tampered/);
-  await assert.rejects(decryptText("hello", "pw", FAST), /not a FrostKey/);
-  await assert.rejects(decryptText(`FK1.${toBase64(new Uint8Array(10))}`, "pw", FAST), /truncated/);
+  const flipped = Buffer.from(body); flipped[flipped.length - 1]! ^= 1;
+  await assert.rejects(decryptText(`FK2.${flipped.toString("base64")}`, "pw"), /tampered/);
+  const moreIter = Buffer.from(body); moreIter.writeUInt32BE(100_001, 1); // header is authenticated
+  await assert.rejects(decryptText(`FK2.${moreIter.toString("base64")}`, "pw"), /tampered/);
+  const huge = Buffer.from(body); huge[0] = 2; huge.writeUInt32BE(0xffffffff, 1); // absurd Argon2 memory
+  await assert.rejects(decryptText(`FK2.${huge.toString("base64")}`, "pw"), /unsupported/);
+  await assert.rejects(decryptText("hello", "pw"), /not a FrostKey/);
+  await assert.rejects(decryptText(`FK1.${toBase64(new Uint8Array(10))}`, "pw"), /truncated/);
+  await assert.rejects(decryptText(`FK2.${toBase64(new Uint8Array(20))}`, "pw"), /truncated/);
 });
 
 test("generated passwords honour length and include every set", () => {

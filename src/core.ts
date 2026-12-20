@@ -1,11 +1,12 @@
 // FrostKey core: pure functions on top of the Web Crypto API.
 // Works unchanged in modern browsers and in Node.js >= 22 (globalThis.crypto).
 
+import { deriveAesKey, encodeKdf, decodeKdf, DEFAULT_KDF, KDF_BYTES, type Kdf } from "./kdf.ts";
+
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
 export const PBKDF2_ITERATIONS = 600_000; // OWASP 2023 recommendation for PBKDF2-HMAC-SHA256
-const MAGIC = "FK1"; // text payload format version
 
 // ---------- encoding helpers ----------
 
@@ -44,41 +45,52 @@ export async function digest(algorithm: HashName, data: string | Uint8Array<Arra
 }
 
 // ---------- AES-256-GCM with a password ----------
-// Payload: "FK1." + base64( salt[16] | iv[12] | ciphertext+tag )
+// FK2 (current): "FK2." + base64( kdf[9] | salt[16] | iv[12] | ciphertext+tag ), header as GCM AAD.
+// FK1 (legacy, decrypt only): "FK1." + base64( salt[16] | iv[12] | ciphertext+tag ), PBKDF2 600k.
 
-async function deriveKey(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<CryptoKey> {
-  const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey(
-    { name: "PBKDF2", hash: "SHA-256", salt, iterations },
-    base,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"],
-  );
+const TEXT_HEADER = KDF_BYTES + 16 + 12;
+
+async function legacyKey(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<CryptoKey> {
+  return deriveAesKey(password, salt, { id: "pbkdf2", iterations });
 }
 
-export async function encryptText(plaintext: string, password: string, iterations = PBKDF2_ITERATIONS): Promise<string> {
+export async function encryptText(plaintext: string, password: string, kdf: Kdf = DEFAULT_KDF): Promise<string> {
   if (!password) throw new Error("password is required");
+  const header = new Uint8Array(TEXT_HEADER);
+  header.set(encodeKdf(kdf), 0);
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await deriveKey(password, salt, iterations);
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(plaintext)));
-  const blob = new Uint8Array(salt.length + iv.length + ct.length);
-  blob.set(salt, 0);
-  blob.set(iv, 16);
-  blob.set(ct, 28);
-  return `${MAGIC}.${toBase64(blob)}`;
+  header.set(salt, KDF_BYTES);
+  header.set(iv, KDF_BYTES + 16);
+  const key = await deriveAesKey(password, salt, kdf);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: header }, key, enc.encode(plaintext)));
+  const blob = new Uint8Array(TEXT_HEADER + ct.length);
+  blob.set(header, 0);
+  blob.set(ct, TEXT_HEADER);
+  return `FK2.${toBase64(blob)}`;
 }
 
-export async function decryptText(payload: string, password: string, iterations = PBKDF2_ITERATIONS): Promise<string> {
+/** Decrypts FK2 and legacy FK1 payloads. `legacyIterations` only applies to FK1, which does not store it. */
+export async function decryptText(payload: string, password: string, legacyIterations = PBKDF2_ITERATIONS): Promise<string> {
   const [magic, body] = String(payload).trim().split(".");
-  if (magic !== MAGIC || !body) throw new Error("not a FrostKey payload");
+  if ((magic !== "FK1" && magic !== "FK2") || !body) throw new Error("not a FrostKey payload");
   let blob: Uint8Array<ArrayBuffer>;
   try { blob = fromBase64(body); } catch { throw new Error("payload is not valid base64"); }
-  if (blob.length < 16 + 12 + 16) throw new Error("payload is truncated");
-  const key = await deriveKey(password, blob.slice(0, 16), iterations);
+  let key: CryptoKey, iv: Uint8Array<ArrayBuffer>, ct: Uint8Array<ArrayBuffer>, aad: Uint8Array<ArrayBuffer> | undefined;
+  if (magic === "FK1") {
+    if (blob.length < 16 + 12 + 16) throw new Error("payload is truncated");
+    key = await legacyKey(password, blob.slice(0, 16), legacyIterations);
+    iv = blob.slice(16, 28);
+    ct = blob.slice(28);
+  } else {
+    if (blob.length < TEXT_HEADER + 16) throw new Error("payload is truncated");
+    aad = blob.slice(0, TEXT_HEADER);
+    key = await deriveAesKey(password, blob.slice(KDF_BYTES, KDF_BYTES + 16), decodeKdf(blob));
+    iv = blob.slice(KDF_BYTES + 16, TEXT_HEADER);
+    ct = blob.slice(TEXT_HEADER);
+  }
   try {
-    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: blob.slice(16, 28) }, key, blob.slice(28));
+    const pt = await crypto.subtle.decrypt(aad ? { name: "AES-GCM", iv, additionalData: aad } : { name: "AES-GCM", iv }, key, ct);
     return dec.decode(pt);
   } catch {
     throw new Error("wrong password or tampered data");
@@ -130,7 +142,7 @@ export async function encryptFile(
   plain.set(nameBytes, 2);
   plain.set(data, 2 + nameBytes.length);
 
-  const key = await deriveKey(password, salt, iterations);
+  const key = await legacyKey(password, salt, iterations);
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: header }, key, plain));
   plain.fill(0);
   const out = new Uint8Array(FILE_HEADER + ct.length);
@@ -147,7 +159,7 @@ export async function decryptFile(
   const header = blob.slice(0, FILE_HEADER);
   const iterations = new DataView(header.buffer).getUint32(4);
   if (iterations < MIN_ITER || iterations > MAX_ITER) throw new Error("unsupported key-derivation settings");
-  const key = await deriveKey(password, header.slice(8, 24), iterations);
+  const key = await legacyKey(password, header.slice(8, 24), iterations);
   let plain: Uint8Array<ArrayBuffer>;
   try {
     plain = new Uint8Array(await crypto.subtle.decrypt(

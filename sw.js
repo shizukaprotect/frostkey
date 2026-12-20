@@ -5,7 +5,7 @@
 // background (stale-while-revalidate), so a new deploy reaches users on their next visit.
 // Cross-origin requests (the opt-in breach check) are never cached or touched.
 
-const CACHE = "frostkey-v1.2.0";
+const CACHE = "frostkey-v1.3.0";
 const SHELL = [
   "./",
   "index.html",
@@ -14,6 +14,11 @@ const SHELL = [
   "dist/core.js",
   "dist/passphrase.js",
   "dist/i18n.js",
+  "dist/kdf.js",
+  "dist/argon2.js",
+  "dist/blake2b.js",
+  "dist/files.js",
+  "dist/kdf-worker.js",
   "dist/wordlists/en.js",
   "dist/wordlists/tr.js",
   "manifest.webmanifest",

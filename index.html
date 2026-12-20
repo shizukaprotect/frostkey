@@ -188,8 +188,8 @@ Frostkey</pre>
 
     <section id="encrypt" class="panel" role="tabpanel" hidden>
       <h2 data-i18n="encTitle">Encrypt text</h2>
-      <p class="hint" data-i18n="encHint">AES-256-GCM with a key from PBKDF2-SHA256 (600,000 iterations), a random salt and IV each time. Tampering is detected.</p>
-      <textarea id="enc-in" translate="no" rows="5" spellcheck="false" data-i18n-placeholder="encPlaceholder" placeholder="Plain text, or an FK1.… payload to decrypt"></textarea>
+      <p class="hint" data-i18n="encHint">AES-256-GCM with a key from Argon2id (19 MiB of memory, 2 passes), a random salt and IV each time. Tampering is detected. Older FK1 payloads still decrypt.</p>
+      <textarea id="enc-in" translate="no" rows="5" spellcheck="false" data-i18n-placeholder="encPlaceholder" placeholder="Plain text, or an FK2.… payload to decrypt"></textarea>
       <div class="row">
         <input id="enc-pw" type="password" autocomplete="new-password" data-i18n-placeholder="password" placeholder="Password">
         <button id="enc-btn" data-i18n="encrypt">Encrypt</button>
@@ -200,7 +200,7 @@ Frostkey</pre>
 
       <div class="sub">
         <h3 data-i18n="filesTitle">Files</h3>
-        <p class="hint" data-i18n-html="filesHint">Encrypt any file (PDF, photo, zip…) up to 256 MB into a <code>.fkey</code> file, or pick a <code>.fkey</code> file to decrypt it. The original file name is restored. The file never leaves your device.</p>
+        <p class="hint" data-i18n-html="filesHint">Encrypt any file (PDF, photo, video, zip…) up to 4 GB into a <code>.fkey</code> file, or pick a <code>.fkey</code> file to decrypt it. The file is processed in 1 MiB chunks that are each authenticated, and the original name is restored. The file never leaves your device.</p>
         <label class="drop" id="file-drop">
           <input id="file-in" type="file">
           <span id="file-label" data-i18n="fileDrop">Choose or drop a file</span>

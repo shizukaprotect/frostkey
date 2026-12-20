@@ -89,7 +89,7 @@ test("text encryption round trip and wrong password", async () => {
   await page.fill("#enc-in", "Gizli mesaj ❄");
   await page.fill("#enc-pw", "demo123");
   await page.click("#enc-btn");
-  await page.waitForFunction(() => (document.getElementById("enc-out") as HTMLTextAreaElement).value.startsWith("FK1."), null, { timeout: 20_000 });
+  await page.waitForFunction(() => (document.getElementById("enc-out") as HTMLTextAreaElement).value.startsWith("FK2."), null, { timeout: 20_000 });
   await page.fill("#enc-in", await page.inputValue("#enc-out"));
   await page.fill("#enc-pw", "wrong");
   await page.click("#dec-btn");
@@ -119,6 +119,30 @@ test("file encryption round trip restores name and bytes", async () => {
   const outPath = join(tmp, "out.txt");
   await dec.saveAs(outPath);
   assert.equal(await readFile(outPath, "utf8"), content);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("large file is processed in chunks with progress", async () => {
+  const { ctx, page, errors } = await open("#encrypt");
+  const big = join(tmp, "video.bin");
+  const data = Buffer.alloc(3 * 1024 * 1024 + 4321);
+  for (let i = 0; i < data.length; i += 4096) data.writeUInt32LE(i, i);
+  await writeFile(big, data);
+  await page.setInputFiles("#file-in", big);
+  await page.fill("#file-pw", "demo123");
+  const [enc] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), page.click("#file-btn")]);
+  const encPath = join(tmp, "video.bin.fkey");
+  await enc.saveAs(encPath);
+  const encBytes = await readFile(encPath);
+  assert.equal(encBytes.subarray(0, 4).toString(), "FKF2");
+  assert.equal(encBytes.length, data.length + 48 + 272 + 4 * 16); // header + metadata + 4 chunk tags
+  await page.setInputFiles("#file-in", encPath);
+  await page.waitForFunction(() => document.getElementById("file-btn")?.textContent === "Decrypt & download");
+  const [dec] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), page.click("#file-btn")]);
+  const outPath = join(tmp, "video-out.bin");
+  await dec.saveAs(outPath);
+  assert.ok((await readFile(outPath)).equals(data));
   assert.deepEqual(errors, []);
   await ctx.close();
 });

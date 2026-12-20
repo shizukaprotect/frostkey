@@ -1,10 +1,12 @@
 import {
   analyzePassword, generatePassword, digest, HASHES, encryptText, decryptText, decodeJwt,
-  encryptFile, decryptFile, isEncryptedFile, safeFileName, FILE_EXTENSION, MAX_FILE_BYTES,
+  safeFileName, FILE_EXTENSION,
   pwnedCount, crackTimeParts,
   type CharsetName,
 } from "./core.ts";
 import { generatePassphrase, parseWordlist, MIN_WORDS_IN_LIST } from "./passphrase.ts";
+import { encryptStream, openEncrypted, blobSource, fileFormat, MAX_STREAM_BYTES } from "./files.ts";
+import { useArgon2 } from "./kdf.ts";
 import { t, fmt, translateError, setLang, detectLang, lang, numberLocale, type Lang } from "./i18n.ts";
 
 const errText = (e: unknown): string => translateError((e as Error).message);
@@ -25,6 +27,30 @@ const li = (text: string): HTMLLIElement => Object.assign(document.createElement
 
 // ---------- language ----------
 setLang(detectLang());
+
+// ---------- Argon2id in a Web Worker ----------
+// Falls back to the main thread (the default in kdf.ts) if workers are unavailable.
+try {
+  const worker = new Worker(new URL("./kdf-worker.js", import.meta.url), { type: "module" });
+  let nextId = 0;
+  const waiting = new Map<number, { ok: (k: Uint8Array) => void; fail: (e: Error) => void }>();
+  worker.onmessage = (e: MessageEvent<{ id: number; key?: Uint8Array; error?: string }>) => {
+    const w = waiting.get(e.data.id);
+    if (!w) return;
+    waiting.delete(e.data.id);
+    if (e.data.key) w.ok(e.data.key);
+    else w.fail(new Error(e.data.error ?? "key derivation failed"));
+  };
+  worker.onerror = () => {
+    for (const w of waiting.values()) w.fail(new Error("key derivation failed"));
+    waiting.clear();
+  };
+  useArgon2((password, salt, params) => new Promise((ok, fail) => {
+    const id = nextId++;
+    waiting.set(id, { ok, fail });
+    worker.postMessage({ id, password: password.slice(), salt: salt.slice(), m: params.m, t: params.t, p: params.p });
+  }));
+} catch { /* keep the main-thread implementation */ }
 
 // ---------- tabs ----------
 const tabs = document.querySelectorAll<HTMLButtonElement>(".tabs button");
@@ -147,6 +173,9 @@ jwtIn.addEventListener("input", () => {
 });
 
 // ---------- file encryption ----------
+// Files are read and encrypted in 1 MiB chunks (FKF2). The output is assembled as a Blob in
+// batches, so large files never sit in memory as one buffer; nothing is offered for download
+// until every chunk has been authenticated.
 const fileIn = $<HTMLInputElement>("file-in");
 const filePw = $<HTMLInputElement>("file-pw");
 const fileBtn = $<HTMLButtonElement>("file-btn");
@@ -160,27 +189,51 @@ function fileStatus(msg: string, ok: boolean): void {
 }
 function humanSize(n: number): string {
   const f = (v: number): string => v.toLocaleString(numberLocale(), { maximumFractionDigits: 1 });
-  return n < 1024 ? `${n} B` : n < 1048576 ? `${f(n / 1024)} KB` : `${f(n / 1048576)} MB`;
+  return n < 1024 ? `${n} B` : n < 1048576 ? `${f(n / 1024)} KB` : n < 1073741824 ? `${f(n / 1048576)} MB` : `${f(n / 1073741824)} GB`;
 }
 async function pickFile(file: File | undefined): Promise<void> {
   picked = null;
   fileBtn.disabled = true;
   if (!file) return;
-  if (file.size > MAX_FILE_BYTES + 1024) return fileStatus(t("fileTooBig"), false);
+  if (file.size > MAX_STREAM_BYTES + 1024 * 1024) return fileStatus(t("fileTooBig"), false);
   const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
-  picked = { file, encrypted: isEncryptedFile(head) };
+  picked = { file, encrypted: fileFormat(head) !== null };
   $("file-label").textContent = `${file.name} · ${humanSize(file.size)}`;
   fileBtn.textContent = picked.encrypted ? t("decDownload") : t("encDownload");
   fileBtn.disabled = false;
   fileStatus(picked.encrypted ? t("fileDetected") : t("fileReady"), true);
 }
-function download(data: Uint8Array<ArrayBuffer>, name: string): void {
-  const url = URL.createObjectURL(new Blob([data], { type: "application/octet-stream" }));
+
+/** Collects pieces into a Blob, folding them in every ~64 MiB so the browser can move them out of the JS heap. */
+class BlobBuilder {
+  private blob = new Blob([]);
+  private parts: Uint8Array<ArrayBuffer>[] = [];
+  private pending = 0;
+  size = 0;
+  add(part: Uint8Array<ArrayBuffer>): void {
+    this.parts.push(part);
+    this.pending += part.length;
+    this.size += part.length;
+    if (this.pending > 64 * 1024 * 1024) this.flush();
+  }
+  private flush(): void {
+    this.blob = new Blob([this.blob, ...this.parts]);
+    this.parts = [];
+    this.pending = 0;
+  }
+  done(): Blob {
+    this.flush();
+    return this.blob;
+  }
+}
+
+function download(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement("a"), { href: url, download: name });
   document.body.append(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 fileIn.addEventListener("change", () => pickFile(fileIn.files?.[0]));
 fileDrop.addEventListener("dragover", () => fileDrop.classList.add("over"));
@@ -191,17 +244,24 @@ fileBtn.addEventListener("click", async () => {
   const { file, encrypted } = picked;
   fileBtn.disabled = true;
   fileStatus(encrypted ? t("deriveDec") : t("deriveEnc"), true);
+  const progress = (done: number, total: number): void => {
+    fileStatus(t(encrypted ? "decrypting" : "encrypting", { pct: total ? Math.min(100, Math.floor((done / total) * 100)) : 100 }), true);
+  };
   try {
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    const out = new BlobBuilder();
     if (encrypted) {
-      const { name, data } = await decryptFile(bytes, filePw.value);
-      download(data, name);
-      fileStatus(t("fileDecDone", { name, size: humanSize(data.length) }), true);
+      const opened = await openEncrypted(blobSource(file), filePw.value);
+      for await (const chunk of opened.chunks()) { out.add(chunk); progress(out.size, opened.size); }
+      download(new Blob([out.done()], { type: "application/octet-stream" }), opened.name);
+      fileStatus(t("fileDecDone", { name: opened.name, size: humanSize(opened.size) }), true);
     } else {
-      const out = await encryptFile(bytes, file.name, filePw.value);
+      for await (const piece of encryptStream(blobSource(file), file.name, filePw.value)) {
+        out.add(piece);
+        progress(out.size, file.size);
+      }
       const name = `${safeFileName(file.name)}${FILE_EXTENSION}`;
-      download(out, name);
-      fileStatus(t("fileEncDone", { name, size: humanSize(out.length) }), true);
+      download(new Blob([out.done()], { type: "application/octet-stream" }), name);
+      fileStatus(t("fileEncDone", { name, size: humanSize(out.size) }), true);
     }
   } catch (e) {
     fileStatus(errText(e), false);

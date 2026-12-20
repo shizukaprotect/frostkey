@@ -28,9 +28,10 @@ test("English and Turkish message tables have the same keys and placeholders", (
 test("every error the core can throw has a Turkish translation", () => {
   const src = readdirSync(new URL("../src/", import.meta.url)).filter((f) => f.endsWith(".ts") && f !== "app.ts")
     .map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8")).join("\n");
-  const samples = [...src.matchAll(/throw new (?:Range)?Error\((["`])(.+?)\1/g)]
+  // RangeErrors are programmer errors (bad arguments), not something a user can trigger
+  const samples = [...src.matchAll(/throw new Error\((["`])(.+?)\1/g)]
     .map((m) => m[2]!.replace(/\$\{what\}/g, "header").replace(/\$\{[^}]+\}/g, "7"))
-    .filter((msg) => !msg.startsWith("unsupported hash") && !msg.startsWith("bad range")); // programmer errors
+    .filter((msg) => !msg.startsWith("unsupported hash") && !msg.startsWith("missing element")); // programmer errors
   assert.ok(samples.length >= 15, String(samples.length));
   setLang("tr");
   for (const msg of samples) assert.notEqual(translateError(msg), msg, `untranslated: ${msg}`);
