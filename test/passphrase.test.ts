@@ -1,0 +1,44 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseWordlist, generatePassphrase, passphraseEntropy, MIN_WORDS_IN_LIST } from "../src/passphrase.ts";
+import en from "../src/wordlists/en.ts";
+import tr from "../src/wordlists/tr.ts";
+
+test("built-in lists are large, unique and clean", () => {
+  for (const [name, list] of [["en", en], ["tr", tr]] as const) {
+    assert.ok(list.length >= 1024, `${name} has ${list.length} words`);
+    assert.equal(new Set(list).size, list.length, `${name} has duplicates`);
+    for (const w of list) assert.match(w, /^\p{Ll}{3,11}$/u, `${name}: ${w}`);
+  }
+  assert.ok(tr.includes("yıldız") && tr.includes("şelale"));
+});
+
+test("passphrases have the requested shape and entropy", () => {
+  const r = generatePassphrase({ words: tr, count: 6, separator: "-", locale: "tr" });
+  const parts = r.phrase.split("-");
+  assert.equal(parts.length, 6);
+  for (const p of parts) assert.ok(tr.includes(p), p);
+  assert.equal(r.entropy, passphraseEntropy(tr.length, 6));
+  assert.ok(r.entropy > 60);
+});
+
+test("capitalisation is locale aware and numbers are added once", () => {
+  const words = Array.from({ length: 64 }, () => "istanbul");
+  const r = generatePassphrase({ words: [...new Set(words), ...en.slice(0, 63)], count: 12, separator: " ", capitalize: true, addNumber: true, locale: "tr" });
+  assert.equal((r.phrase.match(/\d+/g) ?? []).length, 1);
+  for (const w of r.phrase.split(" ")) assert.match(w, /^\p{Lu}/u);
+  const cap = generatePassphrase({ words: ["istanbul", ...en.slice(0, 70)], count: 12, capitalize: true, locale: "tr" });
+  assert.ok(!cap.phrase.includes("Istanbul")); // Turkish dotted capital İ
+});
+
+test("parseWordlist handles lines, commas, diceware and duplicates", () => {
+  const r = parseWordlist("11111 kar\n11112 Elma, elma;gemi  yıldız\n42 !!! a x".replace("x", "çok-uzun"));
+  assert.deepEqual(r.words, ["kar", "elma", "gemi", "yıldız", "çok-uzun"]);
+  assert.equal(r.duplicates, 1);
+  assert.equal(r.skipped, 2); // "!!!" and the single letter "a"
+});
+
+test("small or empty lists and bad counts are refused", () => {
+  assert.throws(() => generatePassphrase({ words: ["a", "b"], count: 6 }), new RegExp(String(MIN_WORDS_IN_LIST)));
+  assert.throws(() => generatePassphrase({ words: en, count: 2 }), /between 3 and 12/);
+});

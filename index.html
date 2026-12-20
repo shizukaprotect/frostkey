@@ -27,6 +27,7 @@
   <nav class="tabs" role="tablist">
     <button role="tab" aria-selected="true" data-tab="strength">Strength</button>
     <button role="tab" aria-selected="false" data-tab="generate">Generator</button>
+    <button role="tab" aria-selected="false" data-tab="passphrase">Passphrase</button>
     <button role="tab" aria-selected="false" data-tab="hash">Hash</button>
     <button role="tab" aria-selected="false" data-tab="encrypt">Encrypt</button>
     <button role="tab" aria-selected="false" data-tab="jwt">JWT</button>
@@ -74,6 +75,54 @@
         <label><input type="checkbox" value="symbols" checked> !@#</label>
       </div>
       <button id="gen-btn">Generate</button>
+    </section>
+
+    <section id="passphrase" class="panel" role="tabpanel" hidden>
+      <h2>Passphrase generator</h2>
+      <p class="hint">Random words are easier to remember than random characters. Each word adds log₂(list size) bits; six words from a 1,400-word list give about 63 bits.</p>
+      <div class="row">
+        <output id="pp-out" class="mono big">–</output>
+        <button id="pp-copy" class="ghost">Copy</button>
+      </div>
+      <dl class="stats">
+        <div><dt>Entropy</dt><dd id="pp-entropy">–</dd></div>
+        <div><dt>Crack time</dt><dd id="pp-time">–</dd></div>
+        <div><dt>Word list</dt><dd id="pp-list">–</dd></div>
+      </dl>
+      <div class="grid2">
+        <label class="field">Word list
+          <select id="pp-lang">
+            <option value="en">English</option>
+            <option value="tr">Türkçe</option>
+            <option value="custom">My own list…</option>
+          </select>
+        </label>
+        <label class="field">Separator
+          <select id="pp-sep">
+            <option value="-">kar-elma-gemi</option>
+            <option value=" ">kar elma gemi</option>
+            <option value=".">kar.elma.gemi</option>
+            <option value="_">kar_elma_gemi</option>
+            <option value="">karelmagemi</option>
+          </select>
+        </label>
+      </div>
+      <label class="slider">Words <b id="pp-count-v">6</b>
+        <input id="pp-count" type="range" min="3" max="12" value="6">
+      </label>
+      <div class="checks">
+        <label><input id="pp-cap" type="checkbox"> Capitalise</label>
+        <label><input id="pp-num" type="checkbox"> Add a number</label>
+      </div>
+      <button id="pp-btn">Generate</button>
+
+      <div id="pp-custom" class="sub" hidden>
+        <h3>Your word list</h3>
+        <p class="hint">Paste words or load a <code>.txt</code> file: one word per line, or separated by spaces or commas. Diceware lists work too. Duplicates are removed, at least 64 different words are needed, and the list stays in this tab only.</p>
+        <textarea id="pp-words" rows="5" spellcheck="false" placeholder="kar&#10;elma&#10;gemi&#10;yıldız&#10;…"></textarea>
+        <label class="file">…or load a file <input id="pp-file" type="file" accept=".txt,text/plain"></label>
+        <p id="pp-custom-status" class="status" role="status"></p>
+      </div>
     </section>
 
     <section id="hash" class="panel" role="tabpanel" hidden>

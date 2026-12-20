@@ -80,3 +80,8 @@ a { color: var(--ice); }
 .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 button:disabled { opacity: .45; cursor: not-allowed; filter: none; }
 .row > .status { flex: 1; align-self: center; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field { display: grid; gap: 6px; color: var(--dim); font-size: 13px; }
+select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--seam); border-radius: 8px; padding: 9px 10px; font: 14px var(--mono); }
+select:focus { outline: none; border-color: var(--accent); }
+@media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }

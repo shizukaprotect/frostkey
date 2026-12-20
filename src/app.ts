@@ -1,9 +1,10 @@
 import {
   analyzePassword, generatePassword, digest, HASHES, encryptText, decryptText, decodeJwt,
   encryptFile, decryptFile, isEncryptedFile, safeFileName, FILE_EXTENSION, MAX_FILE_BYTES,
-  pwnedCount,
+  pwnedCount, crackTime,
   type CharsetName,
 } from "./core.ts";
+import { generatePassphrase, parseWordlist, MIN_WORDS_IN_LIST } from "./passphrase.ts";
 
 /** Typed getElementById: fails loudly if the markup and the script drift apart. */
 function $<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -218,3 +219,72 @@ pwnedBtn.addEventListener("click", async () => {
     pwnedBtn.disabled = false;
   }
 });
+
+// ---------- passphrase ----------
+const ppLang = $<HTMLSelectElement>("pp-lang");
+const ppSep = $<HTMLSelectElement>("pp-sep");
+const ppCount = $<HTMLInputElement>("pp-count");
+const ppCap = $<HTMLInputElement>("pp-cap");
+const ppNum = $<HTMLInputElement>("pp-num");
+const ppWords = $<HTMLTextAreaElement>("pp-words");
+const ppFile = $<HTMLInputElement>("pp-file");
+const lists: Partial<Record<"en" | "tr", readonly string[]>> = {};
+let customWords: readonly string[] = [];
+
+async function builtinList(lang: "en" | "tr"): Promise<readonly string[]> {
+  // loaded on first use so the other tabs do not pay for ~12 KB of words
+  lists[lang] ??= lang === "tr" ? (await import("./wordlists/tr.ts")).default : (await import("./wordlists/en.ts")).default;
+  return lists[lang]!;
+}
+function ppError(msg: string): void {
+  $("pp-out").textContent = msg;
+  ["pp-entropy", "pp-time"].forEach((id) => { $(id).textContent = "–"; });
+}
+async function makePassphrase(): Promise<void> {
+  const lang = ppLang.value;
+  $("pp-custom").hidden = lang !== "custom";
+  const words = lang === "custom" ? customWords : await builtinList(lang === "tr" ? "tr" : "en");
+  $("pp-list").textContent = words.length ? `${words.length.toLocaleString("en-US")} words` : "empty";
+  try {
+    const r = generatePassphrase({
+      words, count: Number(ppCount.value), separator: ppSep.value,
+      capitalize: ppCap.checked, addNumber: ppNum.checked, locale: lang === "tr" ? "tr" : "en",
+    });
+    $("pp-out").textContent = r.phrase;
+    $("pp-entropy").textContent = `${r.entropy} bits`;
+    $("pp-time").textContent = crackTime(r.entropy);
+  } catch (e) {
+    ppError(lang === "custom" && !words.length ? "Add your words below." : (e as Error).message);
+  }
+}
+function loadCustom(text: string): void {
+  const s = $("pp-custom-status");
+  try {
+    const r = parseWordlist(text);
+    customWords = r.words;
+    const bits = r.words.length > 1 ? Math.log2(r.words.length).toFixed(2) : "0";
+    const extra = [r.duplicates && `${r.duplicates} duplicates removed`, r.skipped && `${r.skipped} entries skipped`].filter(Boolean).join(", ");
+    s.textContent = `${r.words.length.toLocaleString("en-US")} different words (${bits} bits per word)${extra ? `; ${extra}` : ""}.`;
+    s.className = `status ${r.words.length >= MIN_WORDS_IN_LIST ? "ok" : "err"}`;
+    if (r.words.length && r.words.length < MIN_WORDS_IN_LIST) s.textContent += ` Add at least ${MIN_WORDS_IN_LIST - r.words.length} more.`;
+  } catch (e) {
+    customWords = [];
+    s.textContent = (e as Error).message;
+    s.className = "status err";
+  }
+  makePassphrase();
+}
+[ppLang, ppSep, ppCap, ppNum].forEach((el) => el.addEventListener("change", makePassphrase));
+ppCount.addEventListener("input", () => { $("pp-count-v").textContent = ppCount.value; makePassphrase(); });
+$("pp-btn").addEventListener("click", makePassphrase);
+$("pp-copy").addEventListener("click", (e) => copy($("pp-out").textContent ?? "", e.currentTarget as HTMLElement));
+let typing: ReturnType<typeof setTimeout> | undefined;
+ppWords.addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(() => loadCustom(ppWords.value), 250); });
+ppFile.addEventListener("change", async () => {
+  const f = ppFile.files?.[0];
+  if (!f) return;
+  if (f.size > 5 * 1024 * 1024) { ppError("Word list files are limited to 5 MB."); return; }
+  ppWords.value = await f.text();
+  loadCustom(ppWords.value);
+});
+makePassphrase();
