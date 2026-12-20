@@ -20,7 +20,7 @@ You should get a first reply within a few days.
 
 ## Scope
 
-In scope: flaws in the crypto code (`src/core.ts`, `src/files.ts`, `src/kdf.ts`, `src/passphrase.ts`), weak randomness, the `.fkey` (FKF1/FKF2) and `FK1.`/`FK2.` formats, the breach check sending more than the 5-character hash prefix, CSP bypasses, the service worker caching something it should not, and anything that could leak data out of the page.
+In scope: flaws in the crypto code (`src/core.ts`, `src/files.ts`, `src/kdf.ts`, `src/passphrase.ts`, `src/boot.ts`, `sw.js`), weak randomness, the `.fkey` (FKF1/FKF2) and `FK1.`/`FK2.` formats, the breach check sending more than the 5-character hash prefix, CSP bypasses, ways to run FrostKey inside a frame (clickjacking), JWT signatures accepted when they should not be, a partial plaintext file left on disk after a failed decryption, the service worker caching something it should not, and anything that could leak data out of the page.
 
 Bugs in `@noble/hashes` itself should be reported to that project; tell us too, so we can update.
 
