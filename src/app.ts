@@ -1,10 +1,19 @@
 import {
   analyzePassword, generatePassword, digest, HASHES, encryptText, decryptText, decodeJwt,
   encryptFile, decryptFile, isEncryptedFile, safeFileName, FILE_EXTENSION, MAX_FILE_BYTES,
-  pwnedCount, crackTime,
+  pwnedCount, crackTimeParts,
   type CharsetName,
 } from "./core.ts";
 import { generatePassphrase, parseWordlist, MIN_WORDS_IN_LIST } from "./passphrase.ts";
+import { t, fmt, translateError, setLang, detectLang, lang, numberLocale, type Lang } from "./i18n.ts";
+
+const errText = (e: unknown): string => translateError((e as Error).message);
+function crackText(entropy: number): string {
+  const { value, unit } = crackTimeParts(entropy);
+  if (unit === "instant" || unit === "centuries") return t(`unit.${unit}`);
+  return t(`unit.${unit}`, { n: value.toLocaleString(numberLocale(), { maximumFractionDigits: 1 }) });
+}
+const bits = (n: number): string => t("bits", { n: n.toLocaleString(numberLocale()) });
 
 /** Typed getElementById: fails loudly if the markup and the script drift apart. */
 function $<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -13,6 +22,9 @@ function $<T extends HTMLElement = HTMLElement>(id: string): T {
   return el as T;
 }
 const li = (text: string): HTMLLIElement => Object.assign(document.createElement("li"), { textContent: text });
+
+// ---------- language ----------
+setLang(detectLang());
 
 // ---------- tabs ----------
 const tabs = document.querySelectorAll<HTMLButtonElement>(".tabs button");
@@ -29,9 +41,9 @@ async function copy(text: string, button?: HTMLElement): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
     if (button) {
-      const t = button.textContent;
-      button.textContent = "Copied";
-      setTimeout(() => { button.textContent = t; }, 1200);
+      const prev = button.textContent;
+      button.textContent = t("copied");
+      setTimeout(() => { button.textContent = prev; }, 1200);
     }
   } catch { /* clipboard blocked: the text is still selectable */ }
 }
@@ -45,16 +57,16 @@ function renderStrength(): void {
   const bar = $("meter-bar");
   bar.style.width = value ? `${Math.max(6, Math.min(100, r.entropy / 1.2))}%` : "0";
   bar.style.background = COLORS[r.score];
-  $("pw-label").textContent = value ? r.label : "–";
-  $("pw-entropy").textContent = value ? `${r.entropy} bits` : "–";
-  $("pw-time").textContent = value ? r.crackTime : "–";
-  $("pw-notes").replaceChildren(...r.notes.map(li));
+  $("pw-label").textContent = value ? t(`label.${r.score}`) : "–";
+  $("pw-entropy").textContent = value ? bits(r.entropy) : "–";
+  $("pw-time").textContent = value ? crackText(r.entropy) : "–";
+  $("pw-notes").replaceChildren(...r.codes.map((c) => li(t(`note.${c}`))));
 }
 pw.addEventListener("input", renderStrength);
 $("pw-toggle").addEventListener("click", () => {
   const hidden = pw.type === "password";
   pw.type = hidden ? "text" : "password";
-  $("pw-toggle").textContent = hidden ? "Hide" : "Show";
+  $("pw-toggle").textContent = hidden ? t("hide") : t("show");
 });
 
 // ---------- generator ----------
@@ -62,7 +74,7 @@ const genLen = $<HTMLInputElement>("gen-len");
 function generate(): void {
   const sets = [...document.querySelectorAll<HTMLInputElement>(".checks input:checked")].map((c) => c.value as CharsetName);
   try { $("gen-out").textContent = generatePassword(Number(genLen.value), sets); }
-  catch (e) { $("gen-out").textContent = (e as Error).message; }
+  catch (e) { $("gen-out").textContent = errText(e); }
 }
 genLen.addEventListener("input", () => { $("gen-len-v").textContent = genLen.value; generate(); });
 document.querySelectorAll<HTMLInputElement>(".checks input").forEach((c) => c.addEventListener("change", generate));
@@ -79,7 +91,7 @@ async function renderHashes(data: string | Uint8Array<ArrayBuffer>): Promise<voi
   $("hash-out").replaceChildren(...rows.map(([h, v]) => {
     const tr = document.createElement("tr");
     const a = document.createElement("td"); a.textContent = h;
-    const b = document.createElement("td"); b.textContent = v; b.title = "Click to copy";
+    const b = document.createElement("td"); b.textContent = v; b.title = t("clickToCopy");
     b.addEventListener("click", () => copy(v));
     tr.append(a, b);
     return tr;
@@ -104,14 +116,14 @@ function status(msg: string, ok: boolean): void {
   s.className = `status ${ok ? "ok" : "err"}`;
 }
 async function runCipher(mode: "enc" | "dec"): Promise<void> {
-  if (!encPw.value) return status("Enter a password first.", false);
-  status(mode === "enc" ? "Deriving key and encrypting…" : "Deriving key and decrypting…", true);
+  if (!encPw.value) return status(t("needPassword"), false);
+  status(mode === "enc" ? t("deriveEnc") : t("deriveDec"), true);
   try {
     encOut.value = mode === "enc" ? await encryptText(encIn.value, encPw.value) : await decryptText(encIn.value, encPw.value);
-    status(mode === "enc" ? "Encrypted. Share the payload; send the password another way." : "Decrypted and authenticated.", true);
+    status(mode === "enc" ? t("encDone") : t("decDone"), true);
   } catch (e) {
     encOut.value = "";
-    status((e as Error).message, false);
+    status(errText(e), false);
   }
 }
 $("enc-btn").addEventListener("click", () => runCipher("enc"));
@@ -120,17 +132,17 @@ $("dec-btn").addEventListener("click", () => runCipher("dec"));
 // ---------- JWT ----------
 const jwtIn = $<HTMLTextAreaElement>("jwt-in");
 jwtIn.addEventListener("input", () => {
-  const t = jwtIn.value.trim();
+  const token = jwtIn.value.trim();
   $("jwt-h").textContent = "";
   $("jwt-p").textContent = "";
-  if (!t) { $("jwt-warn").replaceChildren(); return; }
+  if (!token) { $("jwt-warn").replaceChildren(); return; }
   try {
-    const r = decodeJwt(t);
+    const r = decodeJwt(token);
     $("jwt-h").textContent = JSON.stringify(r.header, null, 2);
     $("jwt-p").textContent = JSON.stringify(r.payload, null, 2);
-    $("jwt-warn").replaceChildren(...r.warnings.map(li));
+    $("jwt-warn").replaceChildren(...r.issues.map((i) => li(i.code === "hmac" ? t("jwt.hmac", { alg: i.alg }) : t(`jwt.${i.code}`))));
   } catch (e) {
-    $("jwt-warn").replaceChildren(li((e as Error).message));
+    $("jwt-warn").replaceChildren(li(errText(e)));
   }
 });
 
@@ -147,19 +159,20 @@ function fileStatus(msg: string, ok: boolean): void {
   s.className = `status ${ok ? "ok" : "err"}`;
 }
 function humanSize(n: number): string {
-  return n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+  const f = (v: number): string => v.toLocaleString(numberLocale(), { maximumFractionDigits: 1 });
+  return n < 1024 ? `${n} B` : n < 1048576 ? `${f(n / 1024)} KB` : `${f(n / 1048576)} MB`;
 }
 async function pickFile(file: File | undefined): Promise<void> {
   picked = null;
   fileBtn.disabled = true;
   if (!file) return;
-  if (file.size > MAX_FILE_BYTES + 1024) return fileStatus("Files up to 256 MB are supported.", false);
+  if (file.size > MAX_FILE_BYTES + 1024) return fileStatus(t("fileTooBig"), false);
   const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
   picked = { file, encrypted: isEncryptedFile(head) };
   $("file-label").textContent = `${file.name} · ${humanSize(file.size)}`;
-  fileBtn.textContent = picked.encrypted ? "Decrypt & download" : "Encrypt & download";
+  fileBtn.textContent = picked.encrypted ? t("decDownload") : t("encDownload");
   fileBtn.disabled = false;
-  fileStatus(picked.encrypted ? "FrostKey file detected: enter its password to decrypt it." : "Ready to encrypt.", true);
+  fileStatus(picked.encrypted ? t("fileDetected") : t("fileReady"), true);
 }
 function download(data: Uint8Array<ArrayBuffer>, name: string): void {
   const url = URL.createObjectURL(new Blob([data], { type: "application/octet-stream" }));
@@ -174,24 +187,24 @@ fileDrop.addEventListener("dragover", () => fileDrop.classList.add("over"));
 ["dragleave", "drop"].forEach((ev) => fileDrop.addEventListener(ev, () => fileDrop.classList.remove("over")));
 fileBtn.addEventListener("click", async () => {
   if (!picked) return;
-  if (!filePw.value) return fileStatus("Enter a password first.", false);
+  if (!filePw.value) return fileStatus(t("needPassword"), false);
   const { file, encrypted } = picked;
   fileBtn.disabled = true;
-  fileStatus(encrypted ? "Deriving key and decrypting…" : "Deriving key and encrypting…", true);
+  fileStatus(encrypted ? t("deriveDec") : t("deriveEnc"), true);
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (encrypted) {
       const { name, data } = await decryptFile(bytes, filePw.value);
       download(data, name);
-      fileStatus(`Decrypted and verified: ${name} (${humanSize(data.length)}).`, true);
+      fileStatus(t("fileDecDone", { name, size: humanSize(data.length) }), true);
     } else {
       const out = await encryptFile(bytes, file.name, filePw.value);
       const name = `${safeFileName(file.name)}${FILE_EXTENSION}`;
       download(out, name);
-      fileStatus(`Encrypted: ${name} (${humanSize(out.length)}). Keep the password safe; it cannot be recovered.`, true);
+      fileStatus(t("fileEncDone", { name, size: humanSize(out.length) }), true);
     }
   } catch (e) {
-    fileStatus((e as Error).message, false);
+    fileStatus(errText(e), false);
   } finally {
     fileBtn.disabled = false;
   }
@@ -202,18 +215,16 @@ const pwnedBtn = $<HTMLButtonElement>("pwned-btn");
 const pwnedOut = $("pwned-out");
 pw.addEventListener("input", () => { pwnedOut.textContent = ""; });
 pwnedBtn.addEventListener("click", async () => {
-  if (!pw.value) { pwnedOut.textContent = "Type a password first."; pwnedOut.className = "status err"; return; }
+  if (!pw.value) { pwnedOut.textContent = t("typeFirst"); pwnedOut.className = "status err"; return; }
   pwnedBtn.disabled = true;
-  pwnedOut.textContent = "Checking…";
+  pwnedOut.textContent = t("checking");
   pwnedOut.className = "status";
   try {
     const n = await pwnedCount(pw.value);
-    pwnedOut.textContent = n
-      ? `Found in ${n.toLocaleString("en-US")} breaches. Do not use this password.`
-      : "Not found in known breaches. That alone does not make it strong.";
+    pwnedOut.textContent = n ? t("pwned", { n: fmt(n) }) : t("notPwned");
     pwnedOut.className = `status ${n ? "err" : "ok"}`;
   } catch (e) {
-    pwnedOut.textContent = navigator.onLine ? `Check failed: ${(e as Error).message}` : "You are offline; the breach check needs a connection.";
+    pwnedOut.textContent = navigator.onLine ? t("checkFailed", { msg: errText(e) }) : t("offline");
     pwnedOut.className = "status err";
   } finally {
     pwnedBtn.disabled = false;
@@ -260,31 +271,46 @@ async function useSource(next: typeof source): Promise<void> {
   ppSearch.value = "";
   ppLang.hidden = next === "custom";
   if (next !== "custom") ppLang.value = next;
-  $("pp-source").textContent = next === "custom" ? `Using your file${customName ? ` “${customName}”` : ""}` : "Using the built-in list:";
-  $("pp-list").textContent = `${words.length.toLocaleString("en-US")} words`;
+  renderSource();
   step("main");
   renderChips();
   makePassphrase();
 }
 
+let lastEntropy: number | null = null;
+function renderSource(): void {
+  $("pp-source").textContent = source === "custom"
+    ? (customName ? t("usingFileNamed", { name: customName }) : t("usingFile"))
+    : t("usingBuiltin");
+  $("pp-list").textContent = t("nWords", { n: fmt(words.length) });
+}
+function renderPpStats(): void {
+  if (lastEntropy === null) return;
+  const count = Number(ppCount.value);
+  $("pp-entropy").textContent = bits(lastEntropy);
+  $("pp-time").textContent = crackText(lastEntropy);
+  const warn: string[] = [];
+  if (chosen.length) warn.push(t("ownPicks", { k: chosen.length, n: count }));
+  if (lastEntropy < 50) warn.push(t("lowEntropy"));
+  $("pp-warn").replaceChildren(...warn.map(li));
+}
+
 function makePassphrase(): void {
   const count = Number(ppCount.value);
-  const warn: string[] = [];
   try {
     const r = generatePassphrase({
       words, count, separator: ppSep.value, capitalize: ppCap.checked, addNumber: ppNum.checked,
       locale: locale(), include: chosen,
     });
     $("pp-out").textContent = r.phrase;
-    $("pp-entropy").textContent = `${r.entropy} bits`;
-    $("pp-time").textContent = crackTime(r.entropy);
-    if (chosen.length) warn.push(`${chosen.length} of ${count} words are your own picks and are not counted as random.`);
-    if (r.entropy < 50) warn.push("Below 50 bits: add words or pick fewer of your own.");
+    lastEntropy = r.entropy;
+    renderPpStats();
   } catch (e) {
-    $("pp-out").textContent = (e as Error).message;
+    lastEntropy = null;
+    $("pp-out").textContent = errText(e);
     ["pp-entropy", "pp-time"].forEach((id) => { $(id).textContent = "–"; });
+    $("pp-warn").replaceChildren();
   }
-  $("pp-warn").replaceChildren(...warn.map(li));
 }
 
 function chip(word: string, pressed: boolean, onClick: () => void): HTMLButtonElement {
@@ -300,7 +326,7 @@ function togglePick(word: string): void {
   if (i >= 0) chosen.splice(i, 1);
   else if (chosen.length < Number(ppCount.value)) chosen.push(word);
   else {
-    $("pp-picked-count").textContent = `You can pick up to ${ppCount.value} words; raise the word count to pick more.`;
+    $("pp-picked-count").textContent = t("pickLimit", { n: ppCount.value });
     return;
   }
   renderChips();
@@ -312,12 +338,12 @@ function renderChips(): void {
   const shown = matches.slice(0, CHIP_LIMIT);
   $("pp-chips").replaceChildren(...shown.map((w) => chip(w, chosen.includes(w), () => togglePick(w))));
   $("pp-chips-more").textContent = !matches.length
-    ? "No words match your search."
+    ? t("noMatch")
     : matches.length > shown.length
-      ? `Showing ${shown.length} of ${matches.length.toLocaleString("en-US")} words. Type to search the rest.`
-      : `${matches.length.toLocaleString("en-US")} words.`;
+      ? t("showing", { k: fmt(shown.length), n: fmt(matches.length) })
+      : `${t("nWords", { n: fmt(matches.length) })}.`;
   $("pp-picked").replaceChildren(...chosen.map((w) => chip(w, true, () => togglePick(w))));
-  $("pp-picked-count").textContent = `Picked ${chosen.length} / ${ppCount.value}`;
+  $("pp-picked-count").textContent = t("pickedCount", { k: chosen.length, n: ppCount.value });
   $("pp-clear").hidden = chosen.length === 0;
 }
 
@@ -328,10 +354,10 @@ function loadCustom(text: string): void {
   try {
     const r = parseWordlist(text);
     customWords = r.words;
-    const extra = [r.duplicates && `${r.duplicates} duplicates removed`, r.skipped && `${r.skipped} lines skipped`].filter(Boolean).join(", ");
-    s.textContent = `Found ${r.words.length.toLocaleString("en-US")} different words${extra ? ` (${extra})` : ""}.`;
+    const extra = [r.duplicates && t("dupes", { n: r.duplicates }), r.skipped && t("skipped", { n: r.skipped })].filter(Boolean).join(", ");
+    s.textContent = `${t("found", { n: fmt(r.words.length) })}${extra ? ` (${extra})` : ""}.`;
     if (r.words.length < MIN_WORDS_IN_LIST) {
-      s.textContent += ` Add at least ${MIN_WORDS_IN_LIST - r.words.length} more.`;
+      s.textContent += ` ${t("addMore", { n: MIN_WORDS_IN_LIST - r.words.length })}`;
       s.className = "status err";
     } else {
       s.className = "status ok";
@@ -339,7 +365,7 @@ function loadCustom(text: string): void {
     }
   } catch (e) {
     customWords = [];
-    s.textContent = (e as Error).message;
+    s.textContent = errText(e);
     s.className = "status err";
   }
 }
@@ -355,11 +381,11 @@ ppFile.addEventListener("change", async () => {
   if (!f) return;
   const s = $("pp-custom-status");
   if (!/\.txt$/i.test(f.name) && f.type !== "text/plain") {
-    s.textContent = "Only .txt files can be read.";
+    s.textContent = t("onlyTxt");
     s.className = "status err";
     return;
   }
-  if (f.size > 5 * 1024 * 1024) { s.textContent = "Word files are limited to 5 MB."; s.className = "status err"; return; }
+  if (f.size > 5 * 1024 * 1024) { s.textContent = t("fileLimit"); s.className = "status err"; return; }
   customName = f.name;
   $("pp-file-label").textContent = f.name;
   ppWords.value = await f.text();
@@ -401,3 +427,23 @@ installBtn.addEventListener("click", async () => {
   installEvent = null;
 });
 addEventListener("appinstalled", () => { installBtn.hidden = true; });
+
+// ---------- language switch ----------
+// Re-render everything that was built from translated strings, without regenerating any values.
+const langButtons = document.querySelectorAll<HTMLButtonElement>(".lang button");
+function markLang(): void {
+  langButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset["lang"] === lang())));
+}
+langButtons.forEach((b) => b.addEventListener("click", () => {
+  setLang(b.dataset["lang"] === "tr" ? "tr" : "en" satisfies Lang);
+  markLang();
+  renderStrength();
+  $("pw-toggle").textContent = pw.type === "password" ? t("show") : t("hide");
+  pwnedOut.textContent = "";
+  jwtIn.dispatchEvent(new Event("input"));
+  renderHashes(hashIn.value);
+  if (picked) fileBtn.textContent = picked.encrypted ? t("decDownload") : t("encDownload");
+  if (words.length) { renderSource(); renderChips(); renderPpStats(); }
+  ["enc-status", "file-status", "pp-custom-status"].forEach((id) => { $(id).textContent = ""; });
+}));
+markLang();

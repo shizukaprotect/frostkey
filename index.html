@@ -21,57 +21,61 @@
       <svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0-10V10M-8.7-5L8.7 5M-8.7 5L8.7-5M-3-8L0-5L3-8M-3 8L0 5L3 8"/></svg>
       <div>
         <h1>FrostKey</h1>
-        <p>Client-side crypto toolkit · everything runs on your device</p>
+        <p data-i18n="tagline">Client-side crypto toolkit · everything runs on your device</p>
       </div>
     </div>
     <div class="top-actions">
-      <button id="install-btn" class="ghost small" hidden>Install app</button>
-      <span class="badge" translate="no" title="The Content-Security-Policy allows a single host: the opt-in breach check">local-first · CSP-locked</span>
+      <div class="lang" role="group" aria-label="Language" translate="no">
+        <button type="button" data-lang="en" aria-pressed="true">EN</button>
+        <button type="button" data-lang="tr" aria-pressed="false">TR</button>
+      </div>
+      <button id="install-btn" class="ghost small" hidden data-i18n="install">Install app</button>
+      <span class="badge" translate="no" data-i18n-title="badgeTitle" title="The Content-Security-Policy allows a single host: the opt-in breach check">local-first · CSP-locked</span>
     </div>
   </header>
 
   <nav class="tabs" role="tablist">
-    <button role="tab" aria-selected="true" data-tab="strength">Strength</button>
-    <button role="tab" aria-selected="false" data-tab="generate">Generator</button>
-    <button role="tab" aria-selected="false" data-tab="passphrase">Passphrase</button>
-    <button role="tab" aria-selected="false" data-tab="hash">Hash</button>
-    <button role="tab" aria-selected="false" data-tab="encrypt">Encrypt</button>
+    <button role="tab" aria-selected="true" data-tab="strength" data-i18n="tabStrength">Strength</button>
+    <button role="tab" aria-selected="false" data-tab="generate" data-i18n="tabGenerator">Generator</button>
+    <button role="tab" aria-selected="false" data-tab="passphrase" data-i18n="tabPassphrase">Passphrase</button>
+    <button role="tab" aria-selected="false" data-tab="hash" data-i18n="tabHash">Hash</button>
+    <button role="tab" aria-selected="false" data-tab="encrypt" data-i18n="tabEncrypt">Encrypt</button>
     <button role="tab" aria-selected="false" data-tab="jwt">JWT</button>
   </nav>
 
   <main>
     <section id="strength" class="panel" role="tabpanel">
-      <h2>Password strength</h2>
-      <p class="hint">Estimates entropy and the time an offline attacker needs at 10 billion guesses per second.</p>
+      <h2 data-i18n="strengthTitle">Password strength</h2>
+      <p class="hint" data-i18n="strengthHint">Estimates entropy and the time an offline attacker needs at 10 billion guesses per second.</p>
       <div class="row">
-        <input id="pw" type="password" autocomplete="off" spellcheck="false" placeholder="Type a password">
-        <button id="pw-toggle" class="ghost">Show</button>
+        <input id="pw" type="password" autocomplete="off" spellcheck="false" data-i18n-placeholder="pwPlaceholder" placeholder="Type a password">
+        <button id="pw-toggle" class="ghost" data-i18n="show">Show</button>
       </div>
       <div class="meter" aria-hidden="true"><i id="meter-bar"></i></div>
       <dl class="stats">
-        <div><dt>Rating</dt><dd id="pw-label">–</dd></div>
-        <div><dt>Entropy</dt><dd id="pw-entropy">–</dd></div>
-        <div><dt>Crack time</dt><dd id="pw-time">–</dd></div>
+        <div><dt data-i18n="rating">Rating</dt><dd id="pw-label">–</dd></div>
+        <div><dt data-i18n="entropy">Entropy</dt><dd id="pw-entropy">–</dd></div>
+        <div><dt data-i18n="crackTime">Crack time</dt><dd id="pw-time">–</dd></div>
       </dl>
       <ul id="pw-notes" class="notes"></ul>
       <div class="sub">
-        <h3>Known breaches</h3>
-        <p class="hint">Checks <a href="https://haveibeenpwned.com/Passwords" rel="noreferrer">Have I Been Pwned</a> with k-anonymity: only the first 5 characters of the password's SHA-1 hash are sent, never the password. This is the only network request FrostKey can make, and only when you press the button.</p>
+        <h3 data-i18n="breachTitle">Known breaches</h3>
+        <p class="hint" data-i18n-html="breachHint">Checks <a href="https://haveibeenpwned.com/Passwords" rel="noreferrer">Have I Been Pwned</a> with k-anonymity: only the first 5 characters of the password's SHA-1 hash are sent, never the password. This is the only network request FrostKey can make, and only when you press the button.</p>
         <div class="row">
-          <button id="pwned-btn" class="ghost">Check breaches</button>
+          <button id="pwned-btn" class="ghost" data-i18n="breachBtn">Check breaches</button>
           <p id="pwned-out" class="status" role="status"></p>
         </div>
       </div>
     </section>
 
     <section id="generate" class="panel" role="tabpanel" hidden>
-      <h2>Password generator</h2>
-      <p class="hint">Uses <code>crypto.getRandomValues</code> with rejection sampling, so every character is equally likely.</p>
+      <h2 data-i18n="genTitle">Password generator</h2>
+      <p class="hint" data-i18n-html="genHint">Uses <code>crypto.getRandomValues</code> with rejection sampling, so every character is equally likely.</p>
       <div class="row">
         <output id="gen-out" class="mono big" translate="no">–</output>
-        <button id="gen-copy" class="ghost">Copy</button>
+        <button id="gen-copy" class="ghost" data-i18n="copy">Copy</button>
       </div>
-      <label class="slider">Length <b id="gen-len-v">20</b>
+      <label class="slider"><span data-i18n="length">Length</span> <b id="gen-len-v">20</b>
         <input id="gen-len" type="range" min="8" max="64" value="20">
       </label>
       <div class="checks">
@@ -80,67 +84,67 @@
         <label><input type="checkbox" value="digits" checked> 0–9</label>
         <label><input type="checkbox" value="symbols" checked> !@#</label>
       </div>
-      <button id="gen-btn">Generate</button>
+      <button id="gen-btn" data-i18n="generate">Generate</button>
     </section>
 
     <section id="passphrase" class="panel" role="tabpanel" hidden>
-      <h2>Passphrase generator</h2>
-      <p class="hint">Random words are easier to remember than random characters. Each random word adds log₂(list size) bits; six words from a 1,400-word list give about 63 bits.</p>
+      <h2 data-i18n="ppTitle">Passphrase generator</h2>
+      <p class="hint" data-i18n="ppHint">Random words are easier to remember than random characters. Each random word adds log₂(list size) bits; six words from a 1,400-word list give about 63 bits.</p>
 
       <div id="pp-start" class="ask">
-        <h3>Do you have your own word file?</h3>
+        <h3 data-i18n="ppAsk">Do you have your own word file?</h3>
         <div class="choice">
-          <button id="pp-yes">Yes, use my file</button>
-          <button id="pp-no" class="ghost">No, use a built-in list</button>
+          <button id="pp-yes" data-i18n="ppYes">Yes, use my file</button>
+          <button id="pp-no" class="ghost" data-i18n="ppNo">No, use a built-in list</button>
         </div>
         <div class="help">
-          <p>FrostKey can only read blocks of text inside <strong>.txt</strong> files: one word per line, in order. For example:</p>
+          <p data-i18n-html="ppFormat">FrostKey can only read blocks of text inside <strong>.txt</strong> files: one word per line, in order. For example:</p>
           <pre class="example" translate="no">Shizuka
 Protect
 Frostkey</pre>
-          <p>A file like this gives three words. Your file stays on your device and is never uploaded.</p>
+          <p data-i18n="ppFormat2">A file like this gives three words. Your file stays on your device and is never uploaded.</p>
         </div>
       </div>
 
       <div id="pp-filestep" class="ask" hidden>
-        <h3>Your word file</h3>
+        <h3 data-i18n="ppFileTitle">Your word file</h3>
         <label class="drop" id="pp-drop">
           <input id="pp-file" type="file" accept=".txt,text/plain">
-          <span id="pp-file-label">Choose or drop a .txt file</span>
+          <span id="pp-file-label" data-i18n="ppFileDrop">Choose or drop a .txt file</span>
         </label>
         <details>
-          <summary>…or paste the words instead</summary>
+          <summary data-i18n="ppPaste">…or paste the words instead</summary>
           <textarea id="pp-words" rows="5" spellcheck="false" translate="no" placeholder="Shizuka&#10;Protect&#10;Frostkey&#10;…"></textarea>
         </details>
         <p id="pp-custom-status" class="status" role="status"></p>
-        <p class="hint">At least 64 different words are needed. Duplicates and lines that are not words are skipped.</p>
+        <p class="hint" data-i18n="ppMinHint">At least 64 different words are needed. Duplicates and lines that are not words are skipped.</p>
         <div class="row">
-          <button id="pp-file-back" class="ghost">Back</button>
-          <button id="pp-file-next" disabled>Use these words</button>
+          <button id="pp-file-back" class="ghost" data-i18n="back">Back</button>
+          <button id="pp-file-next" disabled data-i18n="ppUse">Use these words</button>
         </div>
       </div>
 
       <div id="pp-main" hidden>
         <div class="source">
           <span id="pp-source">–</span>
-          <select id="pp-lang" aria-label="Built-in word list">
-            <option value="en">English</option>
+          <select id="pp-lang" data-i18n-aria-label="ppListLabel" aria-label="Built-in word list">
+            <option value="en" data-i18n="langEnglish">English</option>
             <option value="tr">Türkçe</option>
           </select>
-          <button id="pp-change" class="ghost small">Change</button>
+          <button id="pp-change" class="ghost small" data-i18n="change">Change</button>
         </div>
         <div class="row">
           <output id="pp-out" class="mono big" translate="no">–</output>
-          <button id="pp-copy" class="ghost">Copy</button>
+          <button id="pp-copy" class="ghost" data-i18n="copy">Copy</button>
         </div>
         <dl class="stats">
-          <div><dt>Entropy</dt><dd id="pp-entropy">–</dd></div>
-          <div><dt>Crack time</dt><dd id="pp-time">–</dd></div>
-          <div><dt>Word list</dt><dd id="pp-list">–</dd></div>
+          <div><dt data-i18n="entropy">Entropy</dt><dd id="pp-entropy">–</dd></div>
+          <div><dt data-i18n="crackTime">Crack time</dt><dd id="pp-time">–</dd></div>
+          <div><dt data-i18n="wordList">Word list</dt><dd id="pp-list">–</dd></div>
         </dl>
         <ul id="pp-warn" class="notes"></ul>
         <div class="grid2">
-          <label class="field">Separator
+          <label class="field"><span data-i18n="separator">Separator</span>
             <select id="pp-sep">
               <option value="-">kar-elma-gemi</option>
               <option value=" ">kar elma gemi</option>
@@ -149,25 +153,25 @@ Frostkey</pre>
               <option value="">karelmagemi</option>
             </select>
           </label>
-          <label class="slider">Words <b id="pp-count-v">6</b>
+          <label class="slider"><span data-i18n="words">Words</span> <b id="pp-count-v">6</b>
             <input id="pp-count" type="range" min="3" max="12" value="6">
           </label>
         </div>
         <div class="checks">
-          <label><input id="pp-cap" type="checkbox"> Capitalise</label>
-          <label><input id="pp-num" type="checkbox"> Add a number</label>
+          <label><input id="pp-cap" type="checkbox"> <span data-i18n="capitalise">Capitalise</span></label>
+          <label><input id="pp-num" type="checkbox"> <span data-i18n="addNumber">Add a number</span></label>
         </div>
-        <button id="pp-btn">Generate</button>
+        <button id="pp-btn" data-i18n="generate">Generate</button>
 
         <div class="sub">
-          <h3>Pick your own words</h3>
-          <p class="hint">Browse the list and tap words to put them in your passphrase; they land in random positions and the rest is filled with random words. Words you choose yourself are not random, so they do not count towards the entropy above.</p>
+          <h3 data-i18n="pickTitle">Pick your own words</h3>
+          <p class="hint" data-i18n="pickHint">Browse the list and tap words to put them in your passphrase; they land in random positions and the rest is filled with random words. Words you choose yourself are not random, so they do not count towards the entropy above.</p>
           <div class="picked-bar">
             <span id="pp-picked-count">Picked 0 / 6</span>
-            <button id="pp-clear" class="ghost small" hidden>Clear</button>
+            <button id="pp-clear" class="ghost small" hidden data-i18n="clear">Clear</button>
           </div>
           <div id="pp-picked" class="chips picked" translate="no"></div>
-          <input id="pp-search" type="search" placeholder="Search the list" autocomplete="off" spellcheck="false">
+          <input id="pp-search" type="search" data-i18n-placeholder="searchList" placeholder="Search the list" autocomplete="off" spellcheck="false">
           <div id="pp-chips" class="chips" translate="no"></div>
           <p id="pp-chips-more" class="hint"></p>
         </div>
@@ -175,43 +179,43 @@ Frostkey</pre>
     </section>
 
     <section id="hash" class="panel" role="tabpanel" hidden>
-      <h2>Hash</h2>
-      <p class="hint">SHA-1 is shown for checksums only; it is broken for security use.</p>
-      <textarea id="hash-in" rows="4" spellcheck="false" placeholder="Text to hash"></textarea>
-      <label class="file">…or drop / pick a file <input id="hash-file" type="file"></label>
+      <h2 data-i18n="hashTitle">Hash</h2>
+      <p class="hint" data-i18n="hashHint">SHA-1 is shown for checksums only; it is broken for security use.</p>
+      <textarea id="hash-in" rows="4" spellcheck="false" data-i18n-placeholder="hashPlaceholder" placeholder="Text to hash"></textarea>
+      <label class="file"><span data-i18n="hashFile">…or drop / pick a file</span> <input id="hash-file" type="file"></label>
       <table class="hashes" translate="no"><tbody id="hash-out"></tbody></table>
     </section>
 
     <section id="encrypt" class="panel" role="tabpanel" hidden>
-      <h2>Encrypt text</h2>
-      <p class="hint">AES-256-GCM with a key from PBKDF2-SHA256 (600,000 iterations), a random salt and IV each time. Tampering is detected.</p>
-      <textarea id="enc-in" translate="no" rows="5" spellcheck="false" placeholder="Plain text, or an FK1.… payload to decrypt"></textarea>
+      <h2 data-i18n="encTitle">Encrypt text</h2>
+      <p class="hint" data-i18n="encHint">AES-256-GCM with a key from PBKDF2-SHA256 (600,000 iterations), a random salt and IV each time. Tampering is detected.</p>
+      <textarea id="enc-in" translate="no" rows="5" spellcheck="false" data-i18n-placeholder="encPlaceholder" placeholder="Plain text, or an FK1.… payload to decrypt"></textarea>
       <div class="row">
-        <input id="enc-pw" type="password" autocomplete="new-password" placeholder="Password">
-        <button id="enc-btn">Encrypt</button>
-        <button id="dec-btn" class="ghost">Decrypt</button>
+        <input id="enc-pw" type="password" autocomplete="new-password" data-i18n-placeholder="password" placeholder="Password">
+        <button id="enc-btn" data-i18n="encrypt">Encrypt</button>
+        <button id="dec-btn" class="ghost" data-i18n="decrypt">Decrypt</button>
       </div>
-      <textarea id="enc-out" translate="no" rows="5" readonly spellcheck="false" placeholder="Result"></textarea>
+      <textarea id="enc-out" translate="no" rows="5" readonly spellcheck="false" data-i18n-placeholder="result" placeholder="Result"></textarea>
       <p id="enc-status" class="status" role="status"></p>
 
       <div class="sub">
-        <h3>Files</h3>
-        <p class="hint">Encrypt any file (PDF, photo, zip…) up to 256 MB into a <code>.fkey</code> file, or pick a <code>.fkey</code> file to decrypt it. The original file name is restored. The file never leaves your device.</p>
+        <h3 data-i18n="filesTitle">Files</h3>
+        <p class="hint" data-i18n-html="filesHint">Encrypt any file (PDF, photo, zip…) up to 256 MB into a <code>.fkey</code> file, or pick a <code>.fkey</code> file to decrypt it. The original file name is restored. The file never leaves your device.</p>
         <label class="drop" id="file-drop">
           <input id="file-in" type="file">
-          <span id="file-label">Choose or drop a file</span>
+          <span id="file-label" data-i18n="fileDrop">Choose or drop a file</span>
         </label>
         <div class="row">
-          <input id="file-pw" type="password" autocomplete="new-password" placeholder="Password">
-          <button id="file-btn" disabled>Encrypt &amp; download</button>
+          <input id="file-pw" type="password" autocomplete="new-password" data-i18n-placeholder="password" placeholder="Password">
+          <button id="file-btn" disabled data-i18n="encDownload">Encrypt &amp; download</button>
         </div>
         <p id="file-status" class="status" role="status"></p>
       </div>
     </section>
 
     <section id="jwt" class="panel" role="tabpanel" hidden>
-      <h2>JWT inspector</h2>
-      <p class="hint">Decodes and audits a token. It does not verify the signature, so never trust what it shows.</p>
+      <h2 data-i18n="jwtTitle">JWT inspector</h2>
+      <p class="hint" data-i18n="jwtHint">Decodes and audits a token. It does not verify the signature, so never trust what it shows.</p>
       <textarea id="jwt-in" rows="4" spellcheck="false" placeholder="eyJhbGciOi…"></textarea>
       <ul id="jwt-warn" class="notes warn"></ul>
       <div class="cols">
@@ -221,7 +225,7 @@ Frostkey</pre>
     </section>
   </main>
 
-  <footer>MIT · <a href="https://github.com/shizukaprotect/frostkey">source</a> · by <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
+  <footer>MIT · <a href="https://github.com/shizukaprotect/frostkey" data-i18n="source">source</a> · <span data-i18n="by">by</span> <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
   <script type="module" src="dist/app.js"></script>
 </body>
 </html>
