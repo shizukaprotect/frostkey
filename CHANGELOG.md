@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.3.0] — 2026-12-20
+
+### Added
+- **Argon2id key derivation** (OWASP settings: 19 MiB, 2 passes, 1 lane) for text and files,
+  implemented in dependency-free TypeScript and verified against the RFC 9106 test vectors. It runs
+  in a Web Worker so the page stays responsive.
+- **Chunked file encryption (FKF2).** Files are read and encrypted in 1 MiB chunks using the STREAM
+  construction; reordering, mixing chunks between files and truncation are detected. The size limit
+  rises from 256 MB to 4 GB and a progress indicator shows how far along it is.
+- **Larger word lists:** 2,586 English and 2,127 Turkish words (about 11 bits per word, up from 10.4).
+
+### Changed
+- New text payloads use the `FK2.` format, which records the key-derivation settings and
+  authenticates the header. `FK1.` text and `FKF1` files still decrypt.
+
 ## [1.2.0] — 2026-12-20
 
 ### Added

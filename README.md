@@ -24,7 +24,7 @@
 | **Generator** | Random passwords, 8–64 characters | `crypto.getRandomValues` + rejection sampling (no modulo bias); at least one character from every chosen set |
 | **Passphrase** | Memorable passphrases like `kar-elma-gemi-yıldız` | 3–12 words from a 2,586-word English or 2,127-word Turkish list (~11.1–11.3 bits per word), or **your own `.txt` word file** (one word per line). Browse the list and **pick words yourself**; they are placed at random positions and, since they are not random, not counted in the entropy |
 | **Hash** | SHA-1 / 256 / 384 / 512 of text or a file | `crypto.subtle.digest` |
-| **Encrypt** | Password-based encryption of text **and files** (up to 256 MB) | AES-256-GCM, key from PBKDF2-HMAC-SHA256 with 600,000 iterations, fresh salt and IV every time |
+| **Encrypt** | Password-based encryption of text **and files** (up to 4 GB, in 1 MiB chunks) | AES-256-GCM, key from **Argon2id** (19 MiB, 2 passes), fresh salt and nonces every time |
 | **JWT** | Decodes a token and flags risky settings | Warns on `alg: none`, HMAC algorithms, missing/expired `exp`, future `nbf`. It does **not** verify signatures. |
 
 The interface is available in **English and Turkish** (switch in the header).
@@ -41,12 +41,19 @@ and it works without a connection.
   *Check breaches*, and it carries just the first 5 hex characters of the password's SHA-1;
   the comparison happens on your device and responses are padded. Nothing else can leave the page:
   no third-party scripts, fonts or analytics.
-- **No runtime dependencies.** Only the browser's Web Crypto API. TypeScript is a build-time tool.
-- **Text payloads** (`FK1.` + base64): `salt (16) ‖ iv (12) ‖ ciphertext ‖ GCM tag (16)`.
-- **Files** (`.fkey`): `"FKF1" ‖ PBKDF2 iterations u32 ‖ salt (16) ‖ iv (12) ‖ ciphertext ‖ tag`.
-  The header is authenticated as GCM additional data, the original file name is stored inside the
-  ciphertext, and iteration counts outside 100k–10M are refused so a crafted file cannot hang the tab.
-- A wrong password and any modification are both rejected by the GCM tag.
+- **No runtime dependencies.** The Web Crypto API plus a dependency-free TypeScript implementation
+  of BLAKE2b and Argon2 (`src/argon2.ts`), verified against the RFC 9106 test vectors.
+- **Key derivation: Argon2id** with the OWASP-recommended settings (19 MiB of memory, 2 passes,
+  1 lane), run in a Web Worker. The algorithm and its parameters are stored in every payload, and
+  decryption refuses settings outside safe bounds, so a crafted file cannot exhaust memory or CPU.
+- **Text** (`FK2.` + base64): `kdf (9) ‖ salt (16) ‖ iv (12) ‖ AES-256-GCM ciphertext ‖ tag`,
+  with the header authenticated as additional data.
+- **Files** (`.fkey`, up to 4 GB): read and encrypted in 1 MiB chunks using the
+  [STREAM construction](https://eprint.iacr.org/2015/189): every chunk is AES-256-GCM with the
+  48-byte header as additional data and a nonce made of a random prefix, the chunk index and a
+  last-chunk flag. Reordered chunks, chunks from another file and truncated files are all rejected,
+  and nothing is offered for download until every chunk has been verified.
+- **Older formats** (`FK1.` text and `FKF1` files, PBKDF2-SHA256) still decrypt.
 - **Offline.** A service worker caches the app shell and never touches cross-origin requests.
 - **Limits.** The strength meter is an estimate, not a guarantee. Share an encrypted payload and its
   password over different channels. FrostKey has not had an independent security audit.
@@ -57,16 +64,20 @@ and it works without a connection.
 git clone https://github.com/shizukaprotect/frostkey && cd frostkey
 npm install          # TypeScript only
 npm start            # builds, then serves on http://localhost:8000
-npm test             # 25 unit tests, run straight from the .ts sources (Node.js >= 22.6)
+npm test             # 37 unit tests, run straight from the .ts sources (Node.js >= 22.6)
 npm run typecheck
-npx playwright install chromium && npm run test:e2e   # 9 browser tests
+npx playwright install chromium && npm run test:e2e   # 10 browser tests
 ```
 
 ## Layout
 
 ```
 index.html              UI shell and CSP
-src/core.ts             crypto, generator, strength, JWT, files, breach check (pure functions)
+src/core.ts             text encryption, generator, strength, JWT, breach check (pure functions)
+src/files.ts            streaming file encryption (FKF2) and legacy FKF1
+src/kdf.ts              Argon2id / PBKDF2 key derivation and its header encoding
+src/argon2.ts           Argon2 (RFC 9106) and src/blake2b.ts BLAKE2b (RFC 7693)
+src/kdf-worker.ts       runs Argon2id in a Web Worker
 src/passphrase.ts       passphrases and word-list parsing
 src/wordlists/          built-in English and Turkish lists
 src/i18n.ts             English and Turkish strings

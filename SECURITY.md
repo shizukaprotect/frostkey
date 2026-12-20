@@ -20,6 +20,6 @@ You should get a first reply within a few days.
 
 ## Scope
 
-In scope: flaws in the crypto code (`src/core.ts`, `src/passphrase.ts`), weak randomness, the `.fkey` and `FK1.` formats, the breach check sending more than the 5-character hash prefix, CSP bypasses, the service worker caching something it should not, and anything that could leak data out of the page.
+In scope: flaws in the crypto code (`src/core.ts`, `src/files.ts`, `src/kdf.ts`, `src/argon2.ts`, `src/blake2b.ts`, `src/passphrase.ts`), weak randomness, the `.fkey` (FKF1/FKF2) and `FK1.`/`FK2.` formats, the breach check sending more than the 5-character hash prefix, CSP bypasses, the service worker caching something it should not, and anything that could leak data out of the page.
 
 Out of scope: the strength meter giving an estimate you disagree with (it is an estimate by design), and issues that need a compromised browser or device.
