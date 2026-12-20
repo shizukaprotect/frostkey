@@ -32,7 +32,7 @@ const STATIC_TR: Record<string, string> = {
   length: "Uzunluk",
   generate: "Üret",
   ppTitle: "Parola cümlesi üretici",
-  ppHint: "Rastgele kelimeler, rastgele karakterlerden daha kolay akılda kalır. Her rastgele kelime log₂(liste boyutu) bit ekler; 1.400 kelimelik bir listeden seçilen altı kelime yaklaşık 63 bit eder.",
+  ppHint: "Rastgele kelimeler, rastgele karakterlerden daha kolay akılda kalır. Her rastgele kelime log₂(liste boyutu) bit ekler; 2.127 kelimelik Türkçe listeden seçilen altı kelime yaklaşık 66 bit eder.",
   ppAsk: "Kendi kelime dosyan var mı?",
   ppYes: "Evet, dosyamı kullan",
   ppNo: "Hayır, hazır listeyi kullan",

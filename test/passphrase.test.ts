@@ -6,9 +6,9 @@ import tr from "../src/wordlists/tr.ts";
 
 test("built-in lists are large, unique and clean", () => {
   for (const [name, list] of [["en", en], ["tr", tr]] as const) {
-    assert.ok(list.length >= 1024, `${name} has ${list.length} words`);
+    assert.ok(list.length >= 2048, `${name} has ${list.length} words`);
     assert.equal(new Set(list).size, list.length, `${name} has duplicates`);
-    for (const w of list) assert.match(w, /^\p{Ll}{3,11}$/u, `${name}: ${w}`);
+    for (const w of list) assert.match(w, /^\p{Ll}{3,12}$/u, `${name}: ${w}`);
   }
   assert.ok(tr.includes("yıldız") && tr.includes("şelale"));
 });
@@ -19,7 +19,7 @@ test("passphrases have the requested shape and entropy", () => {
   assert.equal(parts.length, 6);
   for (const p of parts) assert.ok(tr.includes(p), p);
   assert.equal(r.entropy, passphraseEntropy(tr.length, 6));
-  assert.ok(r.entropy > 60);
+  assert.ok(r.entropy > 66);
 });
 
 test("capitalisation is locale aware and numbers are added once", () => {

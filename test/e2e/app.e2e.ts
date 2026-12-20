@@ -218,6 +218,6 @@ test("works offline after the first visit", async () => {
   await page.click("[data-tab='passphrase']");
   await page.click("#pp-no");
   await page.selectOption("#pp-lang", "tr");
-  await page.waitForFunction(() => document.getElementById("pp-list")?.textContent === "1,403 words");
+  await page.waitForFunction(() => document.getElementById("pp-list")?.textContent === "2,127 words");
   await ctx.close();
 });
