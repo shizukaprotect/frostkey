@@ -1,32 +1,32 @@
-// FrostKey core — pure functions on top of the Web Crypto API.
-// Works unchanged in modern browsers and in Node.js >= 20 (globalThis.crypto).
+// FrostKey core: pure functions on top of the Web Crypto API.
+// Works unchanged in modern browsers and in Node.js >= 22 (globalThis.crypto).
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
 export const PBKDF2_ITERATIONS = 600_000; // OWASP 2023 recommendation for PBKDF2-HMAC-SHA256
-const MAGIC = "FK1"; // payload format version
+const MAGIC = "FK1"; // text payload format version
 
 // ---------- encoding helpers ----------
 
-export function toHex(buf) {
+export function toHex(buf: ArrayBuffer | Uint8Array): string {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function toBase64(buf) {
+export function toBase64(buf: ArrayBuffer | Uint8Array): string {
   let s = "";
   for (const b of new Uint8Array(buf)) s += String.fromCharCode(b);
   return btoa(s);
 }
 
-export function fromBase64(str) {
+export function fromBase64(str: string): Uint8Array<ArrayBuffer> {
   const s = atob(str);
   const out = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
   return out;
 }
 
-export function fromBase64Url(str) {
+export function fromBase64Url(str: string): Uint8Array<ArrayBuffer> {
   let s = str.replace(/-/g, "+").replace(/_/g, "/");
   while (s.length % 4) s += "=";
   return fromBase64(s);
@@ -34,9 +34,10 @@ export function fromBase64Url(str) {
 
 // ---------- hashing ----------
 
-export const HASHES = ["SHA-1", "SHA-256", "SHA-384", "SHA-512"];
+export const HASHES = ["SHA-1", "SHA-256", "SHA-384", "SHA-512"] as const;
+export type HashName = (typeof HASHES)[number];
 
-export async function digest(algorithm, data) {
+export async function digest(algorithm: HashName, data: string | Uint8Array<ArrayBuffer>): Promise<string> {
   if (!HASHES.includes(algorithm)) throw new Error(`unsupported hash: ${algorithm}`);
   const bytes = typeof data === "string" ? enc.encode(data) : data;
   return toHex(await crypto.subtle.digest(algorithm, bytes));
@@ -45,7 +46,7 @@ export async function digest(algorithm, data) {
 // ---------- AES-256-GCM with a password ----------
 // Payload: "FK1." + base64( salt[16] | iv[12] | ciphertext+tag )
 
-async function deriveKey(password, salt, iterations) {
+async function deriveKey(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<CryptoKey> {
   const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
     { name: "PBKDF2", hash: "SHA-256", salt, iterations },
@@ -56,7 +57,7 @@ async function deriveKey(password, salt, iterations) {
   );
 }
 
-export async function encryptText(plaintext, password, iterations = PBKDF2_ITERATIONS) {
+export async function encryptText(plaintext: string, password: string, iterations = PBKDF2_ITERATIONS): Promise<string> {
   if (!password) throw new Error("password is required");
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -69,10 +70,10 @@ export async function encryptText(plaintext, password, iterations = PBKDF2_ITERA
   return `${MAGIC}.${toBase64(blob)}`;
 }
 
-export async function decryptText(payload, password, iterations = PBKDF2_ITERATIONS) {
+export async function decryptText(payload: string, password: string, iterations = PBKDF2_ITERATIONS): Promise<string> {
   const [magic, body] = String(payload).trim().split(".");
   if (magic !== MAGIC || !body) throw new Error("not a FrostKey payload");
-  let blob;
+  let blob: Uint8Array<ArrayBuffer>;
   try { blob = fromBase64(body); } catch { throw new Error("payload is not valid base64"); }
   if (blob.length < 16 + 12 + 16) throw new Error("payload is truncated");
   const key = await deriveKey(password, blob.slice(0, 16), iterations);
@@ -91,27 +92,30 @@ export const CHARSETS = {
   upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
   digits: "0123456789",
   symbols: "!@#$%^&*()-_=+[]{};:,.<>?/~",
-};
+} as const;
+export type CharsetName = keyof typeof CHARSETS;
 
-function randomIndex(n) {
-  // rejection sampling: avoids the modulo bias of `random % n`
+/** Uniform integer in [0, n): rejection sampling avoids the modulo bias of `random % n`. */
+export function randomIndex(n: number): number {
+  if (!Number.isInteger(n) || n < 1 || n > 0x100000000) throw new RangeError(`bad range: ${n}`);
   const limit = Math.floor(0x100000000 / n) * n;
   const buf = new Uint32Array(1);
-  do crypto.getRandomValues(buf); while (buf[0] >= limit);
-  return buf[0] % n;
+  let v: number;
+  do { crypto.getRandomValues(buf); v = buf[0]!; } while (v >= limit);
+  return v % n;
 }
 
-export function generatePassword(length = 20, sets = ["lower", "upper", "digits", "symbols"]) {
+export function generatePassword(length = 20, sets: readonly CharsetName[] = ["lower", "upper", "digits", "symbols"]): string {
   const chosen = sets.map((s) => CHARSETS[s]).filter(Boolean);
   if (!chosen.length) throw new Error("pick at least one character set");
   if (length < chosen.length) throw new Error("length is shorter than the number of sets");
   // one character from every chosen set, the rest from the union, then shuffle
   const all = chosen.join("");
-  const out = chosen.map((cs) => cs[randomIndex(cs.length)]);
-  while (out.length < length) out.push(all[randomIndex(all.length)]);
+  const out = chosen.map((cs) => cs[randomIndex(cs.length)]!);
+  while (out.length < length) out.push(all[randomIndex(all.length)]!);
   for (let i = out.length - 1; i > 0; i--) {
     const j = randomIndex(i + 1);
-    [out[i], out[j]] = [out[j], out[i]];
+    [out[i], out[j]] = [out[j]!, out[i]!];
   }
   return out.join("");
 }
@@ -123,8 +127,16 @@ const COMMON = new Set([
   "iloveyou", "admin", "welcome", "monkey", "dragon", "football", "sifre", "parola", "123123",
 ]);
 
-export function analyzePassword(pw) {
-  const notes = [];
+export interface StrengthReport {
+  entropy: number;
+  score: 0 | 1 | 2 | 3 | 4;
+  label: string;
+  crackTime: string;
+  notes: string[];
+}
+
+export function analyzePassword(pw: string): StrengthReport {
+  const notes: string[] = [];
   if (!pw) return { entropy: 0, score: 0, label: "empty", crackTime: "instant", notes };
 
   let pool = 0;
@@ -152,15 +164,15 @@ export function analyzePassword(pw) {
   if (pool <= 36) notes.push("Mix upper case, digits and symbols.");
   entropy = Math.max(0, Math.round(entropy * 10) / 10);
 
-  const score = entropy < 28 ? 0 : entropy < 36 ? 1 : entropy < 60 ? 2 : entropy < 80 ? 3 : 4;
-  const label = ["very weak", "weak", "fair", "strong", "very strong"][score];
+  const score = (entropy < 28 ? 0 : entropy < 36 ? 1 : entropy < 60 ? 2 : entropy < 80 ? 3 : 4) as StrengthReport["score"];
+  const label = ["very weak", "weak", "fair", "strong", "very strong"][score]!;
   return { entropy, score, label, crackTime: crackTime(entropy), notes };
 }
 
-// offline attack against a fast hash: 1e10 guesses/second, average case = half the space
-export function crackTime(entropy, guessesPerSecond = 1e10) {
+/** Offline attack against a fast hash: 1e10 guesses/second, average case = half the space. */
+export function crackTime(entropy: number, guessesPerSecond = 1e10): string {
   const seconds = 2 ** entropy / 2 / guessesPerSecond;
-  const units = [["years", 31_557_600], ["days", 86_400], ["hours", 3_600], ["minutes", 60], ["seconds", 1]];
+  const units: [string, number][] = [["years", 31_557_600], ["days", 86_400], ["hours", 3_600], ["minutes", 60], ["seconds", 1]];
   if (seconds < 1) return "instant";
   for (const [name, size] of units) {
     if (seconds >= size) {
@@ -174,22 +186,30 @@ export function crackTime(entropy, guessesPerSecond = 1e10) {
 
 // ---------- JWT inspection (decode only, never trusts it) ----------
 
-export function decodeJwt(token) {
+export interface JwtReport {
+  header: Record<string, unknown>;
+  payload: Record<string, unknown>;
+  signature: string;
+  warnings: string[];
+}
+
+export function decodeJwt(token: string): JwtReport {
   const parts = String(token).trim().split(".");
   if (parts.length !== 3) throw new Error("a JWT has three dot-separated parts");
-  const parse = (p, what) => {
-    try { return JSON.parse(dec.decode(fromBase64Url(p))); }
+  const parse = (p: string, what: string): Record<string, unknown> => {
+    try { return JSON.parse(dec.decode(fromBase64Url(p))) as Record<string, unknown>; }
     catch { throw new Error(`${what} is not valid base64url JSON`); }
   };
-  const header = parse(parts[0], "header");
-  const payload = parse(parts[1], "payload");
-  const warnings = [];
-  const alg = String(header.alg ?? "");
+  const header = parse(parts[0]!, "header");
+  const payload = parse(parts[1]!, "payload");
+  const warnings: string[] = [];
+  const alg = String(header["alg"] ?? "");
   if (!alg || alg.toLowerCase() === "none") warnings.push('alg is "none": the token is unsigned and must be rejected.');
   if (/^HS/.test(alg)) warnings.push(`${alg} uses a shared secret; make sure it is long and random.`);
   const now = Math.floor(Date.now() / 1000);
-  if (typeof payload.exp === "number" && payload.exp < now) warnings.push("The token has expired (exp is in the past).");
-  if (payload.exp === undefined) warnings.push("No exp claim: the token never expires.");
-  if (typeof payload.nbf === "number" && payload.nbf > now) warnings.push("The token is not valid yet (nbf is in the future).");
-  return { header, payload, signature: parts[2], warnings };
+  const exp = payload["exp"], nbf = payload["nbf"];
+  if (typeof exp === "number" && exp < now) warnings.push("The token has expired (exp is in the past).");
+  if (exp === undefined) warnings.push("No exp claim: the token never expires.");
+  if (typeof nbf === "number" && nbf > now) warnings.push("The token is not valid yet (nbf is in the future).");
+  return { header, payload, signature: parts[2]!, warnings };
 }

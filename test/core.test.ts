@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   digest, encryptText, decryptText, generatePassword, analyzePassword,
   crackTime, decodeJwt, CHARSETS, toBase64,
-} from "../src/core.js";
+} from "../src/core.ts";
 
 const FAST = 1_000; // keep PBKDF2 cheap in tests
 
