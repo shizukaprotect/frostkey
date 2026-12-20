@@ -88,3 +88,26 @@ select:focus { outline: none; border-color: var(--accent); }
 @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
 .top-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 button.small { padding: 5px 12px; font-size: 13px; }
+.ask { display: grid; gap: 14px; }
+.ask h3 { margin: 0; font-size: 15px; color: var(--text); text-transform: none; letter-spacing: 0; }
+.choice { display: flex; gap: 10px; flex-wrap: wrap; }
+.choice button { flex: 1 1 200px; padding: 12px 16px; }
+.help { background: var(--bg); border: 1px solid var(--seam); border-radius: 8px; padding: 12px 14px; color: var(--dim); font-size: 13px; }
+.help p { margin: 0 0 8px; } .help p:last-child { margin: 8px 0 0; }
+pre.example { min-height: 0; margin: 0; padding: 8px 12px; font-size: 14px; line-height: 1.6; color: var(--ice); }
+details summary { cursor: pointer; color: var(--dim); font-size: 13px; margin-bottom: 8px; }
+.source { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: var(--dim); font-size: 13px; }
+.source select { width: auto; padding: 5px 8px; font-size: 13px; }
+.picked-bar { display: flex; justify-content: space-between; align-items: center; color: var(--dim); font-size: 13px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 260px; overflow-y: auto; }
+.chips:empty { display: none; }
+.chips button { background: var(--bg); color: var(--text); border: 1px solid var(--seam); border-radius: 999px;
+  padding: 4px 11px; font: 13px var(--mono); }
+.chips button:hover { border-color: var(--accent); filter: none; }
+.chips button[aria-pressed="true"] { background: #8b7bff26; border-color: var(--accent); color: var(--ice); }
+.chips.picked button { background: #8b7bff26; border-color: var(--accent); color: var(--ice); }
+.chips.picked button::after { content: " ×"; color: var(--dim); }
+input[type=search] { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--seam); border-radius: 8px; padding: 9px 12px; font: 14px var(--mono); outline: none; }
+input[type=search]:focus { border-color: var(--accent); }
+#pp-main { display: grid; gap: 14px; }
+#pp-warn:empty { display: none; }

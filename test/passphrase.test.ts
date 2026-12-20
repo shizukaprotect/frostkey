@@ -42,3 +42,19 @@ test("small or empty lists and bad counts are refused", () => {
   assert.throws(() => generatePassphrase({ words: ["a", "b"], count: 6 }), new RegExp(String(MIN_WORDS_IN_LIST)));
   assert.throws(() => generatePassphrase({ words: en, count: 2 }), /between 3 and 12/);
 });
+
+test("hand-picked words always appear, in shuffled positions, and add no entropy", () => {
+  const include = ["shizuka", "frostkey"];
+  const seenFirst = new Set<string>();
+  for (let i = 0; i < 200; i++) {
+    const r = generatePassphrase({ words: en, count: 5, include });
+    const parts = r.phrase.split("-");
+    assert.equal(parts.length, 5);
+    for (const w of include) assert.ok(parts.includes(w), r.phrase);
+    seenFirst.add(parts[0]!);
+    assert.equal(r.entropy, passphraseEntropy(en.length, 5, false, 2));
+  }
+  assert.ok(seenFirst.has("shizuka") && seenFirst.has("frostkey"), "picked words should move around");
+  assert.equal(generatePassphrase({ words: en, count: 3, include: ["a1", "b2", "c3"] }).entropy, 0);
+  assert.throws(() => generatePassphrase({ words: en, count: 3, include: ["a", "b", "c", "d"] }), /picked 4 words/);
+});

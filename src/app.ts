@@ -221,6 +221,8 @@ pwnedBtn.addEventListener("click", async () => {
 });
 
 // ---------- passphrase ----------
+// Flow: ask whether the user has a word file -> load it (or pick a built-in list) -> generate,
+// optionally with hand-chosen words from the list.
 const ppLang = $<HTMLSelectElement>("pp-lang");
 const ppSep = $<HTMLSelectElement>("pp-sep");
 const ppCount = $<HTMLInputElement>("pp-count");
@@ -228,66 +230,158 @@ const ppCap = $<HTMLInputElement>("pp-cap");
 const ppNum = $<HTMLInputElement>("pp-num");
 const ppWords = $<HTMLTextAreaElement>("pp-words");
 const ppFile = $<HTMLInputElement>("pp-file");
+const ppSearch = $<HTMLInputElement>("pp-search");
+const ppNext = $<HTMLButtonElement>("pp-file-next");
+const CHIP_LIMIT = 300;
+
 const lists: Partial<Record<"en" | "tr", readonly string[]>> = {};
+let source: "en" | "tr" | "custom" = "en";
 let customWords: readonly string[] = [];
+let customName = "";
+let words: readonly string[] = [];
+const chosen: string[] = [];
 
 async function builtinList(lang: "en" | "tr"): Promise<readonly string[]> {
   // loaded on first use so the other tabs do not pay for ~12 KB of words
   lists[lang] ??= lang === "tr" ? (await import("./wordlists/tr.ts")).default : (await import("./wordlists/en.ts")).default;
   return lists[lang]!;
 }
-function ppError(msg: string): void {
-  $("pp-out").textContent = msg;
-  ["pp-entropy", "pp-time"].forEach((id) => { $(id).textContent = "–"; });
+function step(name: "start" | "file" | "main"): void {
+  $("pp-start").hidden = name !== "start";
+  $("pp-filestep").hidden = name !== "file";
+  $("pp-main").hidden = name !== "main";
 }
-async function makePassphrase(): Promise<void> {
-  const lang = ppLang.value;
-  $("pp-custom").hidden = lang !== "custom";
-  const words = lang === "custom" ? customWords : await builtinList(lang === "tr" ? "tr" : "en");
-  $("pp-list").textContent = words.length ? `${words.length.toLocaleString("en-US")} words` : "empty";
+const locale = (): string => (source === "tr" ? "tr" : "en");
+
+async function useSource(next: typeof source): Promise<void> {
+  source = next;
+  words = next === "custom" ? customWords : await builtinList(next);
+  chosen.length = 0;
+  ppSearch.value = "";
+  ppLang.hidden = next === "custom";
+  if (next !== "custom") ppLang.value = next;
+  $("pp-source").textContent = next === "custom" ? `Using your file${customName ? ` “${customName}”` : ""}` : "Using the built-in list:";
+  $("pp-list").textContent = `${words.length.toLocaleString("en-US")} words`;
+  step("main");
+  renderChips();
+  makePassphrase();
+}
+
+function makePassphrase(): void {
+  const count = Number(ppCount.value);
+  const warn: string[] = [];
   try {
     const r = generatePassphrase({
-      words, count: Number(ppCount.value), separator: ppSep.value,
-      capitalize: ppCap.checked, addNumber: ppNum.checked, locale: lang === "tr" ? "tr" : "en",
+      words, count, separator: ppSep.value, capitalize: ppCap.checked, addNumber: ppNum.checked,
+      locale: locale(), include: chosen,
     });
     $("pp-out").textContent = r.phrase;
     $("pp-entropy").textContent = `${r.entropy} bits`;
     $("pp-time").textContent = crackTime(r.entropy);
+    if (chosen.length) warn.push(`${chosen.length} of ${count} words are your own picks and are not counted as random.`);
+    if (r.entropy < 50) warn.push("Below 50 bits: add words or pick fewer of your own.");
   } catch (e) {
-    ppError(lang === "custom" && !words.length ? "Add your words below." : (e as Error).message);
+    $("pp-out").textContent = (e as Error).message;
+    ["pp-entropy", "pp-time"].forEach((id) => { $(id).textContent = "–"; });
   }
+  $("pp-warn").replaceChildren(...warn.map(li));
 }
+
+function chip(word: string, pressed: boolean, onClick: () => void): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = word;
+  b.setAttribute("aria-pressed", String(pressed));
+  b.addEventListener("click", onClick);
+  return b;
+}
+function togglePick(word: string): void {
+  const i = chosen.indexOf(word);
+  if (i >= 0) chosen.splice(i, 1);
+  else if (chosen.length < Number(ppCount.value)) chosen.push(word);
+  else {
+    $("pp-picked-count").textContent = `You can pick up to ${ppCount.value} words; raise the word count to pick more.`;
+    return;
+  }
+  renderChips();
+  makePassphrase();
+}
+function renderChips(): void {
+  const q = ppSearch.value.trim().toLocaleLowerCase(locale());
+  const matches = q ? words.filter((w) => w.includes(q)) : words;
+  const shown = matches.slice(0, CHIP_LIMIT);
+  $("pp-chips").replaceChildren(...shown.map((w) => chip(w, chosen.includes(w), () => togglePick(w))));
+  $("pp-chips-more").textContent = !matches.length
+    ? "No words match your search."
+    : matches.length > shown.length
+      ? `Showing ${shown.length} of ${matches.length.toLocaleString("en-US")} words. Type to search the rest.`
+      : `${matches.length.toLocaleString("en-US")} words.`;
+  $("pp-picked").replaceChildren(...chosen.map((w) => chip(w, true, () => togglePick(w))));
+  $("pp-picked-count").textContent = `Picked ${chosen.length} / ${ppCount.value}`;
+  $("pp-clear").hidden = chosen.length === 0;
+}
+
 function loadCustom(text: string): void {
   const s = $("pp-custom-status");
+  ppNext.disabled = true;
+  if (!text.trim()) { s.textContent = ""; return; }
   try {
     const r = parseWordlist(text);
     customWords = r.words;
-    const bits = r.words.length > 1 ? Math.log2(r.words.length).toFixed(2) : "0";
-    const extra = [r.duplicates && `${r.duplicates} duplicates removed`, r.skipped && `${r.skipped} entries skipped`].filter(Boolean).join(", ");
-    s.textContent = `${r.words.length.toLocaleString("en-US")} different words (${bits} bits per word)${extra ? `; ${extra}` : ""}.`;
-    s.className = `status ${r.words.length >= MIN_WORDS_IN_LIST ? "ok" : "err"}`;
-    if (r.words.length && r.words.length < MIN_WORDS_IN_LIST) s.textContent += ` Add at least ${MIN_WORDS_IN_LIST - r.words.length} more.`;
+    const extra = [r.duplicates && `${r.duplicates} duplicates removed`, r.skipped && `${r.skipped} lines skipped`].filter(Boolean).join(", ");
+    s.textContent = `Found ${r.words.length.toLocaleString("en-US")} different words${extra ? ` (${extra})` : ""}.`;
+    if (r.words.length < MIN_WORDS_IN_LIST) {
+      s.textContent += ` Add at least ${MIN_WORDS_IN_LIST - r.words.length} more.`;
+      s.className = "status err";
+    } else {
+      s.className = "status ok";
+      ppNext.disabled = false;
+    }
   } catch (e) {
     customWords = [];
     s.textContent = (e as Error).message;
     s.className = "status err";
   }
-  makePassphrase();
 }
-[ppLang, ppSep, ppCap, ppNum].forEach((el) => el.addEventListener("change", makePassphrase));
-ppCount.addEventListener("input", () => { $("pp-count-v").textContent = ppCount.value; makePassphrase(); });
-$("pp-btn").addEventListener("click", makePassphrase);
-$("pp-copy").addEventListener("click", (e) => copy($("pp-out").textContent ?? "", e.currentTarget as HTMLElement));
-let typing: ReturnType<typeof setTimeout> | undefined;
-ppWords.addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(() => loadCustom(ppWords.value), 250); });
+
+$("pp-yes").addEventListener("click", () => step("file"));
+$("pp-no").addEventListener("click", () => useSource(ppLang.value === "tr" ? "tr" : "en"));
+$("pp-file-back").addEventListener("click", () => step("start"));
+ppNext.addEventListener("click", () => useSource("custom"));
+$("pp-change").addEventListener("click", () => step("start"));
+ppLang.addEventListener("change", () => useSource(ppLang.value === "tr" ? "tr" : "en"));
 ppFile.addEventListener("change", async () => {
   const f = ppFile.files?.[0];
   if (!f) return;
-  if (f.size > 5 * 1024 * 1024) { ppError("Word list files are limited to 5 MB."); return; }
+  const s = $("pp-custom-status");
+  if (!/\.txt$/i.test(f.name) && f.type !== "text/plain") {
+    s.textContent = "Only .txt files can be read.";
+    s.className = "status err";
+    return;
+  }
+  if (f.size > 5 * 1024 * 1024) { s.textContent = "Word files are limited to 5 MB."; s.className = "status err"; return; }
+  customName = f.name;
+  $("pp-file-label").textContent = f.name;
   ppWords.value = await f.text();
   loadCustom(ppWords.value);
 });
-makePassphrase();
+let typing: ReturnType<typeof setTimeout> | undefined;
+ppWords.addEventListener("input", () => {
+  customName = "";
+  clearTimeout(typing);
+  typing = setTimeout(() => loadCustom(ppWords.value), 250);
+});
+[ppSep, ppCap, ppNum].forEach((el) => el.addEventListener("change", makePassphrase));
+ppCount.addEventListener("input", () => {
+  $("pp-count-v").textContent = ppCount.value;
+  chosen.splice(Number(ppCount.value)); // drop picks that no longer fit
+  renderChips();
+  makePassphrase();
+});
+ppSearch.addEventListener("input", renderChips);
+$("pp-clear").addEventListener("click", () => { chosen.length = 0; renderChips(); makePassphrase(); });
+$("pp-btn").addEventListener("click", makePassphrase);
+$("pp-copy").addEventListener("click", (e) => copy($("pp-out").textContent ?? "", e.currentTarget as HTMLElement));
 
 // ---------- installable, offline app ----------
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {

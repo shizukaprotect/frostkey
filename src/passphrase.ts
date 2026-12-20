@@ -1,6 +1,8 @@
 // Passphrases: several random words from a list, e.g. "kar-elma-gemi-yıldız".
 // Strength comes from the list size and the word count: entropy = count × log2(list size).
 // Capitalising every word and the separator add no entropy, so they are not counted.
+// Words the user picks by hand are not random either: an attacker must assume they are known,
+// so only the randomly drawn words count towards the entropy.
 
 import { randomIndex } from "./core.ts";
 
@@ -45,6 +47,8 @@ export interface PassphraseOptions {
   capitalize?: boolean;
   /** append a random number 0-99 to a random word */
   addNumber?: boolean;
+  /** hand-picked words that must appear; they land in random positions and add no entropy */
+  include?: readonly string[];
   locale?: string;
 }
 
@@ -54,27 +58,32 @@ export interface Passphrase {
   bitsPerWord: number;
 }
 
-export function passphraseEntropy(listSize: number, count: number, addNumber = false): number {
+export function passphraseEntropy(listSize: number, count: number, addNumber = false, picked = 0): number {
   // a number 0-99 on one of `count` words: log2(100) + log2(count)
   const extra = addNumber ? Math.log2(100) + Math.log2(count) : 0;
-  return Math.round((count * Math.log2(listSize) + extra) * 10) / 10;
+  return Math.round(((count - picked) * Math.log2(listSize) + extra) * 10) / 10;
 }
 
 export function generatePassphrase(o: PassphraseOptions): Passphrase {
-  const { words, count, separator = "-", capitalize = false, addNumber = false, locale = "en" } = o;
+  const { words, count, separator = "-", capitalize = false, addNumber = false, locale = "en", include = [] } = o;
   if (words.length < MIN_WORDS_IN_LIST) throw new Error(`a word list needs at least ${MIN_WORDS_IN_LIST} different words`);
   if (!Number.isInteger(count) || count < 3 || count > 12) throw new Error("use between 3 and 12 words");
-  const picked = Array.from({ length: count }, () => {
-    const w = words[randomIndex(words.length)]!;
-    return capitalize ? w.charAt(0).toLocaleUpperCase(locale) + w.slice(1) : w;
-  });
+  if (include.length > count) throw new Error(`you picked ${include.length} words for a ${count}-word passphrase`);
+  // random words first, then the picked ones, then a Fisher-Yates shuffle with the unbiased RNG
+  const raw = Array.from({ length: count - include.length }, () => words[randomIndex(words.length)]!);
+  raw.push(...include);
+  for (let i = raw.length - 1; i > 0; i--) {
+    const j = randomIndex(i + 1);
+    [raw[i], raw[j]] = [raw[j]!, raw[i]!];
+  }
+  const picked = raw.map((w) => (capitalize ? w.charAt(0).toLocaleUpperCase(locale) + w.slice(1) : w));
   if (addNumber) {
     const i = randomIndex(count);
     picked[i] = `${picked[i]}${randomIndex(100)}`;
   }
   return {
     phrase: picked.join(separator),
-    entropy: passphraseEntropy(words.length, count, addNumber),
+    entropy: passphraseEntropy(words.length, count, addNumber, include.length),
     bitsPerWord: Math.round(Math.log2(words.length) * 100) / 100,
   };
 }

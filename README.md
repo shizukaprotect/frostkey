@@ -22,7 +22,7 @@
 |---|---|---|
 | **Strength** | Rates a password and estimates how long an offline attack takes; optional breach check | Character-pool entropy with penalties for common passwords, repeats, sequences and trailing years; 10¹⁰ guesses/s. Breach check: [Have I Been Pwned](https://haveibeenpwned.com/Passwords) with k-anonymity |
 | **Generator** | Random passwords, 8–64 characters | `crypto.getRandomValues` + rejection sampling (no modulo bias); at least one character from every chosen set |
-| **Passphrase** | Memorable passphrases like `kar-elma-gemi-yıldız` | 3–12 words from a 1,309-word English or 1,403-word Turkish list (~10.4 bits per word), or **your own list** (paste or `.txt`, diceware works) |
+| **Passphrase** | Memorable passphrases like `kar-elma-gemi-yıldız` | 3–12 words from a 1,309-word English or 1,403-word Turkish list (~10.4 bits per word), or **your own `.txt` word file** (one word per line). Browse the list and **pick words yourself**; they are placed at random positions and, since they are not random, not counted in the entropy |
 | **Hash** | SHA-1 / 256 / 384 / 512 of text or a file | `crypto.subtle.digest` |
 | **Encrypt** | Password-based encryption of text **and files** (up to 256 MB) | AES-256-GCM, key from PBKDF2-HMAC-SHA256 with 600,000 iterations, fresh salt and IV every time |
 | **JWT** | Decodes a token and flags risky settings | Warns on `alg: none`, HMAC algorithms, missing/expired `exp`, future `nbf`. It does **not** verify signatures. |

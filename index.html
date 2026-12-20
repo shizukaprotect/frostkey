@@ -26,7 +26,7 @@
     </div>
     <div class="top-actions">
       <button id="install-btn" class="ghost small" hidden>Install app</button>
-      <span class="badge" title="The Content-Security-Policy allows a single host: the opt-in breach check">local-first · CSP-locked</span>
+      <span class="badge" translate="no" title="The Content-Security-Policy allows a single host: the opt-in breach check">local-first · CSP-locked</span>
     </div>
   </header>
 
@@ -68,7 +68,7 @@
       <h2>Password generator</h2>
       <p class="hint">Uses <code>crypto.getRandomValues</code> with rejection sampling, so every character is equally likely.</p>
       <div class="row">
-        <output id="gen-out" class="mono big">–</output>
+        <output id="gen-out" class="mono big" translate="no">–</output>
         <button id="gen-copy" class="ghost">Copy</button>
       </div>
       <label class="slider">Length <b id="gen-len-v">20</b>
@@ -85,49 +85,92 @@
 
     <section id="passphrase" class="panel" role="tabpanel" hidden>
       <h2>Passphrase generator</h2>
-      <p class="hint">Random words are easier to remember than random characters. Each word adds log₂(list size) bits; six words from a 1,400-word list give about 63 bits.</p>
-      <div class="row">
-        <output id="pp-out" class="mono big">–</output>
-        <button id="pp-copy" class="ghost">Copy</button>
+      <p class="hint">Random words are easier to remember than random characters. Each random word adds log₂(list size) bits; six words from a 1,400-word list give about 63 bits.</p>
+
+      <div id="pp-start" class="ask">
+        <h3>Do you have your own word file?</h3>
+        <div class="choice">
+          <button id="pp-yes">Yes, use my file</button>
+          <button id="pp-no" class="ghost">No, use a built-in list</button>
+        </div>
+        <div class="help">
+          <p>FrostKey can only read blocks of text inside <strong>.txt</strong> files: one word per line, in order. For example:</p>
+          <pre class="example" translate="no">Shizuka
+Protect
+Frostkey</pre>
+          <p>A file like this gives three words. Your file stays on your device and is never uploaded.</p>
+        </div>
       </div>
-      <dl class="stats">
-        <div><dt>Entropy</dt><dd id="pp-entropy">–</dd></div>
-        <div><dt>Crack time</dt><dd id="pp-time">–</dd></div>
-        <div><dt>Word list</dt><dd id="pp-list">–</dd></div>
-      </dl>
-      <div class="grid2">
-        <label class="field">Word list
-          <select id="pp-lang">
+
+      <div id="pp-filestep" class="ask" hidden>
+        <h3>Your word file</h3>
+        <label class="drop" id="pp-drop">
+          <input id="pp-file" type="file" accept=".txt,text/plain">
+          <span id="pp-file-label">Choose or drop a .txt file</span>
+        </label>
+        <details>
+          <summary>…or paste the words instead</summary>
+          <textarea id="pp-words" rows="5" spellcheck="false" translate="no" placeholder="Shizuka&#10;Protect&#10;Frostkey&#10;…"></textarea>
+        </details>
+        <p id="pp-custom-status" class="status" role="status"></p>
+        <p class="hint">At least 64 different words are needed. Duplicates and lines that are not words are skipped.</p>
+        <div class="row">
+          <button id="pp-file-back" class="ghost">Back</button>
+          <button id="pp-file-next" disabled>Use these words</button>
+        </div>
+      </div>
+
+      <div id="pp-main" hidden>
+        <div class="source">
+          <span id="pp-source">–</span>
+          <select id="pp-lang" aria-label="Built-in word list">
             <option value="en">English</option>
             <option value="tr">Türkçe</option>
-            <option value="custom">My own list…</option>
           </select>
-        </label>
-        <label class="field">Separator
-          <select id="pp-sep">
-            <option value="-">kar-elma-gemi</option>
-            <option value=" ">kar elma gemi</option>
-            <option value=".">kar.elma.gemi</option>
-            <option value="_">kar_elma_gemi</option>
-            <option value="">karelmagemi</option>
-          </select>
-        </label>
-      </div>
-      <label class="slider">Words <b id="pp-count-v">6</b>
-        <input id="pp-count" type="range" min="3" max="12" value="6">
-      </label>
-      <div class="checks">
-        <label><input id="pp-cap" type="checkbox"> Capitalise</label>
-        <label><input id="pp-num" type="checkbox"> Add a number</label>
-      </div>
-      <button id="pp-btn">Generate</button>
+          <button id="pp-change" class="ghost small">Change</button>
+        </div>
+        <div class="row">
+          <output id="pp-out" class="mono big" translate="no">–</output>
+          <button id="pp-copy" class="ghost">Copy</button>
+        </div>
+        <dl class="stats">
+          <div><dt>Entropy</dt><dd id="pp-entropy">–</dd></div>
+          <div><dt>Crack time</dt><dd id="pp-time">–</dd></div>
+          <div><dt>Word list</dt><dd id="pp-list">–</dd></div>
+        </dl>
+        <ul id="pp-warn" class="notes"></ul>
+        <div class="grid2">
+          <label class="field">Separator
+            <select id="pp-sep">
+              <option value="-">kar-elma-gemi</option>
+              <option value=" ">kar elma gemi</option>
+              <option value=".">kar.elma.gemi</option>
+              <option value="_">kar_elma_gemi</option>
+              <option value="">karelmagemi</option>
+            </select>
+          </label>
+          <label class="slider">Words <b id="pp-count-v">6</b>
+            <input id="pp-count" type="range" min="3" max="12" value="6">
+          </label>
+        </div>
+        <div class="checks">
+          <label><input id="pp-cap" type="checkbox"> Capitalise</label>
+          <label><input id="pp-num" type="checkbox"> Add a number</label>
+        </div>
+        <button id="pp-btn">Generate</button>
 
-      <div id="pp-custom" class="sub" hidden>
-        <h3>Your word list</h3>
-        <p class="hint">Paste words or load a <code>.txt</code> file: one word per line, or separated by spaces or commas. Diceware lists work too. Duplicates are removed, at least 64 different words are needed, and the list stays in this tab only.</p>
-        <textarea id="pp-words" rows="5" spellcheck="false" placeholder="kar&#10;elma&#10;gemi&#10;yıldız&#10;…"></textarea>
-        <label class="file">…or load a file <input id="pp-file" type="file" accept=".txt,text/plain"></label>
-        <p id="pp-custom-status" class="status" role="status"></p>
+        <div class="sub">
+          <h3>Pick your own words</h3>
+          <p class="hint">Browse the list and tap words to put them in your passphrase; they land in random positions and the rest is filled with random words. Words you choose yourself are not random, so they do not count towards the entropy above.</p>
+          <div class="picked-bar">
+            <span id="pp-picked-count">Picked 0 / 6</span>
+            <button id="pp-clear" class="ghost small" hidden>Clear</button>
+          </div>
+          <div id="pp-picked" class="chips picked" translate="no"></div>
+          <input id="pp-search" type="search" placeholder="Search the list" autocomplete="off" spellcheck="false">
+          <div id="pp-chips" class="chips" translate="no"></div>
+          <p id="pp-chips-more" class="hint"></p>
+        </div>
       </div>
     </section>
 
@@ -136,19 +179,19 @@
       <p class="hint">SHA-1 is shown for checksums only; it is broken for security use.</p>
       <textarea id="hash-in" rows="4" spellcheck="false" placeholder="Text to hash"></textarea>
       <label class="file">…or drop / pick a file <input id="hash-file" type="file"></label>
-      <table class="hashes"><tbody id="hash-out"></tbody></table>
+      <table class="hashes" translate="no"><tbody id="hash-out"></tbody></table>
     </section>
 
     <section id="encrypt" class="panel" role="tabpanel" hidden>
       <h2>Encrypt text</h2>
       <p class="hint">AES-256-GCM with a key from PBKDF2-SHA256 (600,000 iterations), a random salt and IV each time. Tampering is detected.</p>
-      <textarea id="enc-in" rows="5" spellcheck="false" placeholder="Plain text, or an FK1.… payload to decrypt"></textarea>
+      <textarea id="enc-in" translate="no" rows="5" spellcheck="false" placeholder="Plain text, or an FK1.… payload to decrypt"></textarea>
       <div class="row">
         <input id="enc-pw" type="password" autocomplete="new-password" placeholder="Password">
         <button id="enc-btn">Encrypt</button>
         <button id="dec-btn" class="ghost">Decrypt</button>
       </div>
-      <textarea id="enc-out" rows="5" readonly spellcheck="false" placeholder="Result"></textarea>
+      <textarea id="enc-out" translate="no" rows="5" readonly spellcheck="false" placeholder="Result"></textarea>
       <p id="enc-status" class="status" role="status"></p>
 
       <div class="sub">
@@ -172,8 +215,8 @@
       <textarea id="jwt-in" rows="4" spellcheck="false" placeholder="eyJhbGciOi…"></textarea>
       <ul id="jwt-warn" class="notes warn"></ul>
       <div class="cols">
-        <div><h3>Header</h3><pre id="jwt-h" class="mono"></pre></div>
-        <div><h3>Payload</h3><pre id="jwt-p" class="mono"></pre></div>
+        <div><h3>Header</h3><pre id="jwt-h" class="mono" translate="no"></pre></div>
+        <div><h3>Payload</h3><pre id="jwt-p" class="mono" translate="no"></pre></div>
       </div>
     </section>
   </main>

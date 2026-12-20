@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Passphrase: pick your own words.** Browse or search the word list and tap words to put them
+  in the passphrase. They land in random positions; the entropy shown counts only the random words.
+- **Passphrase: word-file first.** The tab now asks whether you have your own word file and shows
+  the expected `.txt` format (one word per line) before generating anything.
+
+### Fixed
+- Generated values (passphrases, passwords, hashes, payloads) are marked `translate="no"`, so
+  browser auto-translation no longer rewrites them into different words.
+
 ## [1.1.0] — 2026-12-20
 
 ### Added
