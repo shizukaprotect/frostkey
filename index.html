@@ -25,7 +25,7 @@
       </div>
     </div>
     <div class="top-actions">
-      <div class="lang" role="group" aria-label="Language" translate="no">
+      <div class="lang" role="group" aria-label="Language / Dil" translate="no">
         <button type="button" data-lang="en" aria-pressed="true">EN</button>
         <button type="button" data-lang="tr" aria-pressed="false">TR</button>
       </div>
@@ -34,21 +34,21 @@
     </div>
   </header>
 
-  <nav class="tabs" role="tablist">
-    <button role="tab" aria-selected="true" data-tab="strength" data-i18n="tabStrength">Strength</button>
-    <button role="tab" aria-selected="false" data-tab="generate" data-i18n="tabGenerator">Generator</button>
-    <button role="tab" aria-selected="false" data-tab="passphrase" data-i18n="tabPassphrase">Passphrase</button>
-    <button role="tab" aria-selected="false" data-tab="hash" data-i18n="tabHash">Hash</button>
-    <button role="tab" aria-selected="false" data-tab="encrypt" data-i18n="tabEncrypt">Encrypt</button>
-    <button role="tab" aria-selected="false" data-tab="jwt">JWT</button>
+  <nav class="tabs" role="tablist" aria-label="Tools" data-i18n-aria-label="toolsLabel">
+    <button role="tab" id="tab-strength" aria-controls="strength" tabindex="0" aria-selected="true" data-tab="strength" data-i18n="tabStrength">Strength</button>
+    <button role="tab" id="tab-generate" aria-controls="generate" tabindex="-1" aria-selected="false" data-tab="generate" data-i18n="tabGenerator">Generator</button>
+    <button role="tab" id="tab-passphrase" aria-controls="passphrase" tabindex="-1" aria-selected="false" data-tab="passphrase" data-i18n="tabPassphrase">Passphrase</button>
+    <button role="tab" id="tab-hash" aria-controls="hash" tabindex="-1" aria-selected="false" data-tab="hash" data-i18n="tabHash">Hash</button>
+    <button role="tab" id="tab-encrypt" aria-controls="encrypt" tabindex="-1" aria-selected="false" data-tab="encrypt" data-i18n="tabEncrypt">Encrypt</button>
+    <button role="tab" id="tab-jwt" aria-controls="jwt" tabindex="-1" aria-selected="false" data-tab="jwt">JWT</button>
   </nav>
 
   <main>
-    <section id="strength" class="panel" role="tabpanel">
+    <section id="strength" class="panel" role="tabpanel" aria-labelledby="tab-strength" tabindex="0">
       <h2 data-i18n="strengthTitle">Password strength</h2>
       <p class="hint" data-i18n="strengthHint">Estimates entropy and the time an offline attacker needs at 10 billion guesses per second.</p>
       <div class="row">
-        <input id="pw" type="password" autocomplete="off" spellcheck="false" data-i18n-placeholder="pwPlaceholder" placeholder="Type a password">
+        <input id="pw" aria-label="Type a password" data-i18n-aria-label="pwPlaceholder" type="password" autocomplete="off" spellcheck="false" data-i18n-placeholder="pwPlaceholder" placeholder="Type a password">
         <button id="pw-toggle" class="ghost" data-i18n="show">Show</button>
       </div>
       <div class="meter" aria-hidden="true"><i id="meter-bar"></i></div>
@@ -68,7 +68,7 @@
       </div>
     </section>
 
-    <section id="generate" class="panel" role="tabpanel" hidden>
+    <section id="generate" class="panel" role="tabpanel" aria-labelledby="tab-generate" tabindex="0" hidden>
       <h2 data-i18n="genTitle">Password generator</h2>
       <p class="hint" data-i18n-html="genHint">Uses <code>crypto.getRandomValues</code> with rejection sampling, so every character is equally likely.</p>
       <div class="row">
@@ -87,7 +87,7 @@
       <button id="gen-btn" data-i18n="generate">Generate</button>
     </section>
 
-    <section id="passphrase" class="panel" role="tabpanel" hidden>
+    <section id="passphrase" class="panel" role="tabpanel" aria-labelledby="tab-passphrase" tabindex="0" hidden>
       <h2 data-i18n="ppTitle">Passphrase generator</h2>
       <p class="hint" data-i18n="ppHint">Random words are easier to remember than random characters. Each random word adds log₂(list size) bits; seven words from the 2,127-word Turkish list give about 77 bits, as much as six words from the 7,776-word EFF list.</p>
 
@@ -114,7 +114,7 @@ Frostkey</pre>
         </label>
         <details>
           <summary data-i18n="ppPaste">…or paste the words instead</summary>
-          <textarea id="pp-words" rows="5" spellcheck="false" translate="no" placeholder="Shizuka&#10;Protect&#10;Frostkey&#10;…"></textarea>
+          <textarea id="pp-words" aria-label="Word list, one word per line" data-i18n-aria-label="ppWordsLabel" rows="5" spellcheck="false" translate="no" placeholder="Shizuka&#10;Protect&#10;Frostkey&#10;…"></textarea>
         </details>
         <p id="pp-custom-status" class="status" role="status"></p>
         <p class="hint" data-i18n="ppMinHint">At least 64 different words are needed. Duplicates and lines that are not words are skipped.</p>
@@ -171,31 +171,31 @@ Frostkey</pre>
             <button id="pp-clear" class="ghost small" hidden data-i18n="clear">Clear</button>
           </div>
           <div id="pp-picked" class="chips picked" translate="no"></div>
-          <input id="pp-search" type="search" data-i18n-placeholder="searchList" placeholder="Search the list" autocomplete="off" spellcheck="false">
+          <input id="pp-search" aria-label="Search the list" data-i18n-aria-label="searchList" type="search" data-i18n-placeholder="searchList" placeholder="Search the list" autocomplete="off" spellcheck="false">
           <div id="pp-chips" class="chips" translate="no"></div>
           <p id="pp-chips-more" class="hint"></p>
         </div>
       </div>
     </section>
 
-    <section id="hash" class="panel" role="tabpanel" hidden>
+    <section id="hash" class="panel" role="tabpanel" aria-labelledby="tab-hash" tabindex="0" hidden>
       <h2 data-i18n="hashTitle">Hash</h2>
       <p class="hint" data-i18n="hashHint">SHA-1 is shown for checksums only; it is broken for security use.</p>
-      <textarea id="hash-in" rows="4" spellcheck="false" data-i18n-placeholder="hashPlaceholder" placeholder="Text to hash"></textarea>
+      <textarea id="hash-in" aria-label="Text to hash" data-i18n-aria-label="hashPlaceholder" rows="4" spellcheck="false" data-i18n-placeholder="hashPlaceholder" placeholder="Text to hash"></textarea>
       <label class="file"><span data-i18n="hashFile">…or drop / pick a file</span> <input id="hash-file" type="file"></label>
       <table class="hashes" translate="no"><tbody id="hash-out"></tbody></table>
     </section>
 
-    <section id="encrypt" class="panel" role="tabpanel" hidden>
+    <section id="encrypt" class="panel" role="tabpanel" aria-labelledby="tab-encrypt" tabindex="0" hidden>
       <h2 data-i18n="encTitle">Encrypt text</h2>
       <p class="hint" data-i18n="encHint">AES-256-GCM with a key from Argon2id (19 MiB of memory, 2 passes), a random salt and IV each time. Tampering is detected. Older FK1 payloads still decrypt.</p>
-      <textarea id="enc-in" translate="no" rows="5" spellcheck="false" data-i18n-placeholder="encPlaceholder" placeholder="Plain text, or an FK2.… payload to decrypt"></textarea>
+      <textarea id="enc-in" aria-label="Plain text, or an FK2.… payload to decrypt" data-i18n-aria-label="encPlaceholder" translate="no" rows="5" spellcheck="false" data-i18n-placeholder="encPlaceholder" placeholder="Plain text, or an FK2.… payload to decrypt"></textarea>
       <div class="row">
-        <input id="enc-pw" type="password" autocomplete="new-password" data-i18n-placeholder="password" placeholder="Password">
+        <input id="enc-pw" aria-label="Password" data-i18n-aria-label="password" type="password" autocomplete="new-password" data-i18n-placeholder="password" placeholder="Password">
         <button id="enc-btn" data-i18n="encrypt">Encrypt</button>
         <button id="dec-btn" class="ghost" data-i18n="decrypt">Decrypt</button>
       </div>
-      <textarea id="enc-out" translate="no" rows="5" readonly spellcheck="false" data-i18n-placeholder="result" placeholder="Result"></textarea>
+      <textarea id="enc-out" aria-label="Result" data-i18n-aria-label="result" translate="no" rows="5" readonly spellcheck="false" data-i18n-placeholder="result" placeholder="Result"></textarea>
       <p id="enc-status" class="status" role="status"></p>
 
       <div class="sub">
@@ -206,14 +206,14 @@ Frostkey</pre>
           <span id="file-label" data-i18n="fileDrop">Choose or drop a file</span>
         </label>
         <div class="row">
-          <input id="file-pw" type="password" autocomplete="new-password" data-i18n-placeholder="password" placeholder="Password">
+          <input id="file-pw" aria-label="Password" data-i18n-aria-label="password" type="password" autocomplete="new-password" data-i18n-placeholder="password" placeholder="Password">
           <button id="file-btn" disabled data-i18n="encDownload">Encrypt &amp; download</button>
         </div>
         <p id="file-status" class="status" role="status"></p>
       </div>
     </section>
 
-    <section id="jwt" class="panel" role="tabpanel" hidden>
+    <section id="jwt" class="panel" role="tabpanel" aria-labelledby="tab-jwt" tabindex="0" hidden>
       <h2 data-i18n="jwtTitle">JWT inspector</h2>
       <p class="hint" data-i18n="jwtHint">Decodes and audits a token. Until the signature is verified below, never trust what it shows.</p>
       <textarea id="jwt-in" rows="4" spellcheck="false" placeholder="eyJhbGciOi…" aria-label="JWT" data-i18n-aria-label="jwtLabel"></textarea>

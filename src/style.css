@@ -4,7 +4,7 @@ html.framecheck body { visibility: hidden; } /* revealed by dist/boot.js once it
 .frame-notice p { margin: 0 0 12px; }
 :root {
   --bg: #0c0e13; --panel: #131620; --seam: #232838; --text: #e6ebf5; --dim: #8b94a8;
-  --accent: #8b7bff; --ice: #9fd8ff; --teal: #40c9b4; --amber: #f0b45a; --red: #f0646e;
+  --accent: #8b7bff; --button: #6c5ce0; --ice: #9fd8ff; --teal: #40c9b4; --amber: #f0b45a; --red: #f0646e;
   --radius: 10px;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   color-scheme: dark;
@@ -42,8 +42,8 @@ textarea { resize: vertical; }
 output.big { display: block; font-size: 17px; word-break: break-all; color: var(--ice); }
 .row { display: flex; gap: 8px; align-items: stretch; }
 .row > input, .row > output { flex: 1; }
-button { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 9px 16px; font: 600 14px system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
-button:hover { filter: brightness(1.1); }
+button { background: var(--button); color: #fff; border: 0; border-radius: 8px; padding: 9px 16px; font: 600 14px system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+button:hover { filter: brightness(.9); } /* darker keeps white text above 4.5:1 */
 button.ghost { background: transparent; color: var(--text); border: 1px solid var(--seam); }
 .meter { height: 8px; background: var(--bg); border-radius: 99px; overflow: hidden; border: 1px solid var(--seam); }
 .meter i { display: block; height: 100%; width: 0; background: var(--red); transition: width .25s, background .25s; }
@@ -116,4 +116,11 @@ input[type=search]:focus { border-color: var(--accent); }
 #pp-warn:empty { display: none; }
 .lang { display: inline-flex; border: 1px solid var(--seam); border-radius: 999px; overflow: hidden; }
 .lang button { background: transparent; color: var(--dim); border: 0; border-radius: 0; padding: 4px 10px; font: 600 12px var(--mono); }
-.lang button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.lang button[aria-pressed="true"] { background: var(--button); color: #fff; }
+
+/* keyboard focus: always visible, never shown for mouse clicks */
+:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; border-radius: 6px; }
+.panel:focus-visible { outline-offset: 4px; }
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; } /* they get the accent ring */
+select:focus { box-shadow: 0 0 0 3px #8b7bff22; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

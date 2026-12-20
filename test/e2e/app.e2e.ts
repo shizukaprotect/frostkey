@@ -303,6 +303,71 @@ test("fits a phone screen without sideways scrolling", async () => {
   await ctx.close();
 });
 
+test("keyboard: tabs follow the WAI-ARIA pattern", async () => {
+  const { ctx, page, errors } = await open();
+  await page.focus("#tab-strength");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-generate");
+  assert.ok(await page.isVisible("#generate"));
+  assert.equal(await page.getAttribute("#tab-strength", "tabindex"), "-1");
+  await page.keyboard.press("End");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-jwt");
+  await page.keyboard.press("ArrowRight"); // wraps around
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-strength");
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await page.getAttribute("#tab-jwt", "aria-selected"), "true");
+  await page.keyboard.press("Tab"); // leaves the tab list into the panel
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "jwt");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("accessibility: every field has a name and text meets WCAG AA contrast", async () => {
+  for (const lang of ["en", "tr"] as const) {
+    const { ctx, page, errors } = await open("", { locale: lang === "tr" ? "tr-TR" : "en-US" });
+    for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "jwt"]) {
+      await page.click(`#tab-${tab}`);
+      if (tab === "passphrase") await page.click("#pp-no").catch(() => {});
+      const problems = await page.evaluate(() => {
+        const out: string[] = [];
+        const rgb = (c: string): number[] => (c.match(/[\d.]+/g) ?? []).map(Number);
+        const lum = ([r, g, b]: number[]): number => {
+          const f = (v: number): number => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+          return 0.2126 * f(r!) + 0.7152 * f(g!) + 0.0722 * f(b!);
+        };
+        const bgOf = (el: Element | null): number[] => {
+          for (; el; el = el.parentElement) {
+            const c = rgb(getComputedStyle(el).backgroundColor);
+            if (c.length === 3 || (c.length === 4 && c[3]! > 0.5)) return c.slice(0, 3);
+          }
+          return [12, 14, 19];
+        };
+        const visible = (el: Element): boolean => (el as HTMLElement).offsetParent !== null || getComputedStyle(el).position === "fixed";
+        for (const el of document.querySelectorAll("input:not([type=hidden]), textarea, select")) {
+          if (!visible(el) && (el as HTMLInputElement).type !== "file") continue;
+          const named = el.getAttribute("aria-label") || (el as HTMLInputElement).labels?.length || el.getAttribute("aria-labelledby");
+          if (!named) out.push(`no name: #${el.id}`);
+        }
+        for (const el of document.querySelectorAll("body *")) {
+          if (!visible(el) || (el as HTMLButtonElement).disabled) continue;
+          const text = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
+          if (!text) continue;
+          const st = getComputedStyle(el);
+          if (st.visibility === "hidden" || Number(st.opacity) < 1) continue;
+          const fg = lum(rgb(st.color)), bg = lum(bgOf(el));
+          const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+          const large = parseFloat(st.fontSize) >= 24 || (parseFloat(st.fontSize) >= 18.66 && Number(st.fontWeight) >= 700);
+          if (ratio < (large ? 3 : 4.5)) out.push(`${ratio.toFixed(2)}:1 ${el.tagName.toLowerCase()}#${el.id}.${el.className} "${el.textContent!.trim().slice(0, 30)}"`);
+        }
+        return out;
+      });
+      assert.deepEqual(problems, [], `${lang}/${tab}`);
+    }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
 test("refuses to run inside a frame (clickjacking)", async () => {
   const { ctx, page } = await open("__framed.html");
   const frame = page.frameLocator("#f");

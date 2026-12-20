@@ -74,6 +74,8 @@ const STATIC_TR: Record<string, string> = {
   jwtTitle: "JWT denetleyici",
   jwtHint: "Bir token'ı çözer ve risklerini gösterir. Aşağıda imza doğrulanmadan gösterdiklerine asla güvenme.",
   jwtLabel: "JWT",
+  toolsLabel: "Araçlar",
+  ppWordsLabel: "Kelime listesi, her satıra bir kelime",
   jwtVerifyTitle: "İmzayı doğrula",
   jwtVerifyHint: "HS256/384/512: gizli anahtar. RS, PS, ES ve EdDSA: PEM (BEGIN PUBLIC KEY) ya da JWK biçiminde açık anahtar. Asla özel anahtar yapıştırma.",
   jwtKeyLabel: "Gizli anahtar ya da açık anahtar",

@@ -55,11 +55,28 @@ try {
 // ---------- tabs ----------
 const tabs = document.querySelectorAll<HTMLButtonElement>(".tabs button");
 function show(name: string): void {
-  tabs.forEach((b) => b.setAttribute("aria-selected", String(b.dataset["tab"] === name)));
+  tabs.forEach((b) => {
+    const on = b.dataset["tab"] === name;
+    b.setAttribute("aria-selected", String(on));
+    b.tabIndex = on ? 0 : -1; // roving tabindex: Tab enters the tab list once, arrows move inside it
+  });
   document.querySelectorAll<HTMLElement>(".panel").forEach((p) => { p.hidden = p.id !== name; });
   history.replaceState(null, "", `#${name}`);
 }
 tabs.forEach((b) => b.addEventListener("click", () => show(b.dataset["tab"] ?? "strength")));
+// WAI-ARIA tabs pattern, automatic activation: arrows, Home and End move between tabs
+document.querySelector(".tabs")?.addEventListener("keydown", (ev) => {
+  const e = ev as KeyboardEvent;
+  const list = [...tabs];
+  const i = list.indexOf(document.activeElement as HTMLButtonElement);
+  if (i < 0) return;
+  const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: list.length - 1 }[e.key];
+  if (next === undefined) return;
+  e.preventDefault();
+  const tab = list[(next + list.length) % list.length]!;
+  show(tab.dataset["tab"] ?? "strength");
+  tab.focus();
+});
 const initial = location.hash.slice(1);
 if (initial && document.querySelector(`.panel#${CSS.escape(initial)}`)) show(initial);
 
