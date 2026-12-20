@@ -1,0 +1,85 @@
+// Key derivation: password -> AES-256-GCM key.
+// New payloads use Argon2id with the OWASP-recommended settings (19 MiB, 2 passes, 1 lane);
+// PBKDF2 stays available for the legacy formats. The choice and its parameters are written into
+// every payload header (9 bytes), so old data keeps decrypting when the defaults change.
+
+import { argon2 } from "./argon2.ts";
+
+export type Kdf =
+  | { id: "pbkdf2"; iterations: number }
+  | { id: "argon2id"; m: number; t: number; p: number };
+
+export const DEFAULT_KDF: Kdf = { id: "argon2id", m: 19_456, t: 2, p: 1 };
+export const KDF_BYTES = 9;
+
+/** Bounds enforced when decrypting, so a crafted header cannot make the browser hang or run out of memory. */
+export const LIMITS = {
+  pbkdf2: { min: 100_000, max: 10_000_000 },
+  argon2id: { mMin: 8_192, mMax: 262_144, tMax: 10, pMax: 8 },
+} as const;
+
+export type Argon2Fn = (password: Uint8Array, salt: Uint8Array, params: { m: number; t: number; p: number }) => Promise<Uint8Array>;
+
+// Runs on the calling thread by default; the app swaps in a Web Worker so the page stays responsive.
+let argon2Impl: Argon2Fn = async (password, salt, params) => argon2(password, salt, { ...params, len: 32, type: "argon2id" });
+
+export function useArgon2(fn: Argon2Fn): void {
+  argon2Impl = fn;
+}
+
+export function encodeKdf(kdf: Kdf): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(KDF_BYTES);
+  const v = new DataView(out.buffer);
+  if (kdf.id === "pbkdf2") {
+    out[0] = 1;
+    v.setUint32(1, kdf.iterations);
+  } else {
+    out[0] = 2;
+    v.setUint32(1, kdf.m);
+    v.setUint16(5, kdf.t);
+    v.setUint16(7, kdf.p);
+  }
+  return out;
+}
+
+export function decodeKdf(bytes: Uint8Array): Kdf {
+  if (bytes.length < KDF_BYTES) throw new Error("unsupported key-derivation settings");
+  const v = new DataView(bytes.buffer, bytes.byteOffset, KDF_BYTES);
+  if (bytes[0] === 1) {
+    const iterations = v.getUint32(1);
+    if (iterations < LIMITS.pbkdf2.min || iterations > LIMITS.pbkdf2.max) throw new Error("unsupported key-derivation settings");
+    return { id: "pbkdf2", iterations };
+  }
+  if (bytes[0] === 2) {
+    const m = v.getUint32(1), t = v.getUint16(5), p = v.getUint16(7);
+    const L = LIMITS.argon2id;
+    if (m < L.mMin || m > L.mMax || t < 1 || t > L.tMax || p < 1 || p > L.pMax || m < 8 * p) {
+      throw new Error("unsupported key-derivation settings");
+    }
+    return { id: "argon2id", m, t, p };
+  }
+  throw new Error("unsupported key-derivation settings");
+}
+
+export function describeKdf(kdf: Kdf): string {
+  return kdf.id === "pbkdf2"
+    ? `PBKDF2-SHA256, ${kdf.iterations.toLocaleString("en-US")} iterations`
+    : `Argon2id, ${Math.round(kdf.m / 1024)} MiB, ${kdf.t} passes`;
+}
+
+export async function deriveAesKey(password: string, salt: Uint8Array<ArrayBuffer>, kdf: Kdf): Promise<CryptoKey> {
+  if (!password) throw new Error("password is required");
+  const pw = new TextEncoder().encode(password);
+  if (kdf.id === "pbkdf2") {
+    const base = await crypto.subtle.importKey("raw", pw, "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey(
+      { name: "PBKDF2", hash: "SHA-256", salt, iterations: kdf.iterations },
+      base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"],
+    );
+  }
+  const raw = new Uint8Array(await argon2Impl(pw, salt, kdf));
+  pw.fill(0);
+  const key = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  raw.fill(0);
+  return key;
+}
