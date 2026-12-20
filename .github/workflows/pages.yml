@@ -24,8 +24,20 @@ jobs:
       - name: Test
         run: npm test > test.log 2>&1 || { grep -E "not ok|Error|error|expected|actual" test.log | head -40 | sed 's/^/::error title=test::/'; exit 1; }
 
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        run: npm run test:e2e > e2e.log 2>&1 || { grep -E "not ok|Error|error:|expected|actual|waiting for" e2e.log | head -40 | sed 's/^/::error title=e2e::/'; exit 1; }
+
   deploy:
-    needs: test
+    needs: [test, e2e]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
