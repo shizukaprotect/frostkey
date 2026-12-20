@@ -71,3 +71,11 @@ a { color: var(--ice); }
   .stats, .cols { grid-template-columns: 1fr; }
   .row { flex-wrap: wrap; }
 }
+
+.sub { border-top: 1px solid var(--seam); padding-top: 16px; display: grid; gap: 12px; }
+.sub h3 { margin: 0; }
+.drop { position: relative; display: grid; place-items: center; min-height: 84px; padding: 14px; text-align: center;
+  border: 1px dashed var(--seam); border-radius: 8px; background: var(--bg); color: var(--dim); cursor: pointer; font-size: 14px; word-break: break-all; }
+.drop:hover, .drop.over { border-color: var(--accent); color: var(--text); }
+.drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+button:disabled { opacity: .45; cursor: not-allowed; filter: none; }

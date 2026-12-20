@@ -1,5 +1,6 @@
 import {
   analyzePassword, generatePassword, digest, HASHES, encryptText, decryptText, decodeJwt,
+  encryptFile, decryptFile, isEncryptedFile, safeFileName, FILE_EXTENSION, MAX_FILE_BYTES,
   type CharsetName,
 } from "./core.ts";
 
@@ -128,5 +129,68 @@ jwtIn.addEventListener("input", () => {
     $("jwt-warn").replaceChildren(...r.warnings.map(li));
   } catch (e) {
     $("jwt-warn").replaceChildren(li((e as Error).message));
+  }
+});
+
+// ---------- file encryption ----------
+const fileIn = $<HTMLInputElement>("file-in");
+const filePw = $<HTMLInputElement>("file-pw");
+const fileBtn = $<HTMLButtonElement>("file-btn");
+const fileDrop = $("file-drop");
+let picked: { file: File; encrypted: boolean } | null = null;
+
+function fileStatus(msg: string, ok: boolean): void {
+  const s = $("file-status");
+  s.textContent = msg;
+  s.className = `status ${ok ? "ok" : "err"}`;
+}
+function humanSize(n: number): string {
+  return n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+}
+async function pickFile(file: File | undefined): Promise<void> {
+  picked = null;
+  fileBtn.disabled = true;
+  if (!file) return;
+  if (file.size > MAX_FILE_BYTES + 1024) return fileStatus("Files up to 256 MB are supported.", false);
+  const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+  picked = { file, encrypted: isEncryptedFile(head) };
+  $("file-label").textContent = `${file.name} · ${humanSize(file.size)}`;
+  fileBtn.textContent = picked.encrypted ? "Decrypt & download" : "Encrypt & download";
+  fileBtn.disabled = false;
+  fileStatus(picked.encrypted ? "FrostKey file detected: enter its password to decrypt it." : "Ready to encrypt.", true);
+}
+function download(data: Uint8Array<ArrayBuffer>, name: string): void {
+  const url = URL.createObjectURL(new Blob([data], { type: "application/octet-stream" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+fileIn.addEventListener("change", () => pickFile(fileIn.files?.[0]));
+fileDrop.addEventListener("dragover", () => fileDrop.classList.add("over"));
+["dragleave", "drop"].forEach((ev) => fileDrop.addEventListener(ev, () => fileDrop.classList.remove("over")));
+fileBtn.addEventListener("click", async () => {
+  if (!picked) return;
+  if (!filePw.value) return fileStatus("Enter a password first.", false);
+  const { file, encrypted } = picked;
+  fileBtn.disabled = true;
+  fileStatus(encrypted ? "Deriving key and decrypting…" : "Deriving key and encrypting…", true);
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (encrypted) {
+      const { name, data } = await decryptFile(bytes, filePw.value);
+      download(data, name);
+      fileStatus(`Decrypted and verified: ${name} (${humanSize(data.length)}).`, true);
+    } else {
+      const out = await encryptFile(bytes, file.name, filePw.value);
+      const name = `${safeFileName(file.name)}${FILE_EXTENSION}`;
+      download(out, name);
+      fileStatus(`Encrypted: ${name} (${humanSize(out.length)}). Keep the password safe; it cannot be recovered.`, true);
+    }
+  } catch (e) {
+    fileStatus((e as Error).message, false);
+  } finally {
+    fileBtn.disabled = false;
   }
 });

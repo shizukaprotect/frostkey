@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import {
   digest, encryptText, decryptText, generatePassword, analyzePassword,
   crackTime, decodeJwt, CHARSETS, toBase64,
+  encryptFile, decryptFile, isEncryptedFile, safeFileName, randomIndex,
 } from "../src/core.ts";
 
 const FAST = 1_000; // keep PBKDF2 cheap in tests
+const FILE_ITER = 100_000; // lowest count decryptFile accepts
 
 test("digest matches known SHA vectors", async () => {
   assert.equal(await digest("SHA-256", "abc"),
@@ -69,4 +71,42 @@ test("JWT decoding and warnings", () => {
   assert.ok(r.warnings.some((w) => w.includes("unsigned")));
   assert.ok(r.warnings.some((w) => w.includes("expired")));
   assert.throws(() => decodeJwt("a.b"), /three/);
+});
+
+test("file encryption round trip keeps bytes and name", async () => {
+  const data = crypto.getRandomValues(new Uint8Array(60_000));
+  const enc = await encryptFile(data, "rapor ❄.pdf", "pw", FILE_ITER);
+  assert.ok(isEncryptedFile(enc));
+  const out = await decryptFile(enc, "pw");
+  assert.equal(out.name, "rapor ❄.pdf");
+  assert.deepEqual(out.data, data);
+});
+
+test("empty files work too", async () => {
+  const out = await decryptFile(await encryptFile(new Uint8Array(0), "empty.txt", "pw", FILE_ITER), "pw");
+  assert.equal(out.data.length, 0);
+});
+
+test("file decryption rejects wrong password, tampering and bad headers", async () => {
+  const enc = await encryptFile(new Uint8Array([1, 2, 3]), "a.bin", "pw", FILE_ITER);
+  await assert.rejects(decryptFile(enc, "nope"), /wrong password/);
+  const flipped = enc.slice(); flipped[flipped.length - 1]! ^= 1;
+  await assert.rejects(decryptFile(flipped, "pw"), /tampered/);
+  const otherSalt = enc.slice(); otherSalt[10]! ^= 1; // header is authenticated
+  await assert.rejects(decryptFile(otherSalt, "pw"), /tampered/);
+  const hugeIter = enc.slice(); new DataView(hugeIter.buffer).setUint32(4, 0xffffffff);
+  await assert.rejects(decryptFile(hugeIter, "pw"), /unsupported/);
+  await assert.rejects(decryptFile(new Uint8Array([1, 2, 3, 4]), "pw"), /not a FrostKey file/);
+});
+
+test("file names are sanitised", () => {
+  assert.equal(safeFileName("../../etc/passwd"), "passwd");
+  assert.equal(safeFileName("C:\\Users\\a\\b<c>.txt"), "b_c_.txt");
+  assert.equal(safeFileName(".."), "file");
+  assert.ok(new TextEncoder().encode(safeFileName("ş".repeat(500))).length <= 200);
+});
+
+test("randomIndex stays in range and validates input", () => {
+  for (let i = 0; i < 1000; i++) { const v = randomIndex(7); assert.ok(v >= 0 && v < 7); }
+  assert.throws(() => randomIndex(0), RangeError);
 });

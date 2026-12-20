@@ -85,6 +85,83 @@ export async function decryptText(payload: string, password: string, iterations 
   }
 }
 
+// ---------- file encryption ----------
+// Binary format (all integers big-endian):
+//   "FKF1" (4) | PBKDF2 iterations u32 (4) | salt (16) | iv (12) | AES-256-GCM ciphertext+tag
+// The 36-byte header is authenticated as GCM additional data, so the iteration count and
+// salt cannot be swapped. The plaintext is: name length u16 | file name UTF-8 | file bytes,
+// so the original name comes back on decryption.
+
+const FILE_MAGIC = enc.encode("FKF1");
+const FILE_HEADER = 4 + 4 + 16 + 12;
+export const FILE_EXTENSION = ".fkey";
+export const MAX_FILE_BYTES = 256 * 1024 * 1024; // whole file is held in memory twice
+const MIN_ITER = 100_000;
+const MAX_ITER = 10_000_000; // refuse files that would make the browser hang
+
+export function isEncryptedFile(data: Uint8Array): boolean {
+  return data.length >= FILE_MAGIC.length && FILE_MAGIC.every((b, i) => data[i] === b);
+}
+
+/** Strip any path and characters that are unsafe in file names; cap at 200 UTF-8 bytes. */
+export function safeFileName(name: string): string {
+  let n = (name.split(/[\\/]/).pop() ?? "").replace(/[\u0000-\u001f\u007f<>:"|?*]/g, "_").trim();
+  if (!n || n === "." || n === "..") n = "file";
+  while (enc.encode(n).length > 200) n = n.slice(0, -1);
+  return n;
+}
+
+export async function encryptFile(
+  data: Uint8Array<ArrayBuffer>, name: string, password: string, iterations = PBKDF2_ITERATIONS,
+): Promise<Uint8Array<ArrayBuffer>> {
+  if (!password) throw new Error("password is required");
+  if (data.length > MAX_FILE_BYTES) throw new Error("file is larger than 256 MB");
+  const nameBytes = enc.encode(safeFileName(name));
+  const header = new Uint8Array(FILE_HEADER);
+  header.set(FILE_MAGIC, 0);
+  new DataView(header.buffer).setUint32(4, iterations);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  header.set(salt, 8);
+  header.set(iv, 24);
+
+  const plain = new Uint8Array(2 + nameBytes.length + data.length);
+  new DataView(plain.buffer).setUint16(0, nameBytes.length);
+  plain.set(nameBytes, 2);
+  plain.set(data, 2 + nameBytes.length);
+
+  const key = await deriveKey(password, salt, iterations);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: header }, key, plain));
+  plain.fill(0);
+  const out = new Uint8Array(FILE_HEADER + ct.length);
+  out.set(header, 0);
+  out.set(ct, FILE_HEADER);
+  return out;
+}
+
+export async function decryptFile(
+  blob: Uint8Array<ArrayBuffer>, password: string,
+): Promise<{ name: string; data: Uint8Array<ArrayBuffer> }> {
+  if (!isEncryptedFile(blob)) throw new Error("not a FrostKey file");
+  if (blob.length < FILE_HEADER + 16 + 2) throw new Error("file is truncated");
+  const header = blob.slice(0, FILE_HEADER);
+  const iterations = new DataView(header.buffer).getUint32(4);
+  if (iterations < MIN_ITER || iterations > MAX_ITER) throw new Error("unsupported key-derivation settings");
+  const key = await deriveKey(password, header.slice(8, 24), iterations);
+  let plain: Uint8Array<ArrayBuffer>;
+  try {
+    plain = new Uint8Array(await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: header.slice(24, 36), additionalData: header }, key, blob.slice(FILE_HEADER),
+    ));
+  } catch {
+    throw new Error("wrong password or tampered file");
+  }
+  const nameLen = new DataView(plain.buffer).getUint16(0);
+  if (2 + nameLen > plain.length) throw new Error("file is corrupted");
+  const name = safeFileName(dec.decode(plain.subarray(2, 2 + nameLen)));
+  return { name, data: plain.slice(2 + nameLen) };
+}
+
 // ---------- password generator (unbiased) ----------
 
 export const CHARSETS = {

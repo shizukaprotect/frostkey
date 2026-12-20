@@ -87,6 +87,20 @@
       </div>
       <textarea id="enc-out" rows="5" readonly spellcheck="false" placeholder="Result"></textarea>
       <p id="enc-status" class="status" role="status"></p>
+
+      <div class="sub">
+        <h3>Files</h3>
+        <p class="hint">Encrypt any file (PDF, photo, zip…) up to 256 MB into a <code>.fkey</code> file, or pick a <code>.fkey</code> file to decrypt it. The original file name is restored. The file never leaves your device.</p>
+        <label class="drop" id="file-drop">
+          <input id="file-in" type="file">
+          <span id="file-label">Choose or drop a file</span>
+        </label>
+        <div class="row">
+          <input id="file-pw" type="password" autocomplete="new-password" placeholder="Password">
+          <button id="file-btn" disabled>Encrypt &amp; download</button>
+        </div>
+        <p id="file-status" class="status" role="status"></p>
+      </div>
     </section>
 
     <section id="jwt" class="panel" role="tabpanel" hidden>
