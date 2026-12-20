@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Nothing leaves the page: no network access, no third-party scripts. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>FrostKey — client-side crypto toolkit</title>
+  <meta name="description" content="Password strength, password generator, hashing, AES-256-GCM text encryption and JWT inspection. Runs entirely in your browser.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230c0e13'/%3E%3Cpath d='M16 5v22M6.5 10.5l19 11M6.5 21.5l19-11' stroke='%239fd8ff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0-10V10M-8.7-5L8.7 5M-8.7 5L8.7-5M-3-8L0-5L3-8M-3 8L0 5L3 8"/></svg>
+      <div>
+        <h1>FrostKey</h1>
+        <p>Client-side crypto toolkit · nothing leaves your browser</p>
+      </div>
+    </div>
+    <span class="badge" title="Content-Security-Policy blocks all network requests">offline · CSP connect-src 'none'</span>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="strength">Strength</button>
+    <button role="tab" aria-selected="false" data-tab="generate">Generator</button>
+    <button role="tab" aria-selected="false" data-tab="hash">Hash</button>
+    <button role="tab" aria-selected="false" data-tab="encrypt">Encrypt</button>
+    <button role="tab" aria-selected="false" data-tab="jwt">JWT</button>
+  </nav>
+
+  <main>
+    <section id="strength" class="panel" role="tabpanel">
+      <h2>Password strength</h2>
+      <p class="hint">Estimates entropy and the time an offline attacker needs at 10 billion guesses per second.</p>
+      <div class="row">
+        <input id="pw" type="password" autocomplete="off" spellcheck="false" placeholder="Type a password">
+        <button id="pw-toggle" class="ghost">Show</button>
+      </div>
+      <div class="meter" aria-hidden="true"><i id="meter-bar"></i></div>
+      <dl class="stats">
+        <div><dt>Rating</dt><dd id="pw-label">–</dd></div>
+        <div><dt>Entropy</dt><dd id="pw-entropy">–</dd></div>
+        <div><dt>Crack time</dt><dd id="pw-time">–</dd></div>
+      </dl>
+      <ul id="pw-notes" class="notes"></ul>
+    </section>
+
+    <section id="generate" class="panel" role="tabpanel" hidden>
+      <h2>Password generator</h2>
+      <p class="hint">Uses <code>crypto.getRandomValues</code> with rejection sampling, so every character is equally likely.</p>
+      <div class="row">
+        <output id="gen-out" class="mono big">–</output>
+        <button id="gen-copy" class="ghost">Copy</button>
+      </div>
+      <label class="slider">Length <b id="gen-len-v">20</b>
+        <input id="gen-len" type="range" min="8" max="64" value="20">
+      </label>
+      <div class="checks">
+        <label><input type="checkbox" value="lower" checked> a–z</label>
+        <label><input type="checkbox" value="upper" checked> A–Z</label>
+        <label><input type="checkbox" value="digits" checked> 0–9</label>
+        <label><input type="checkbox" value="symbols" checked> !@#</label>
+      </div>
+      <button id="gen-btn">Generate</button>
+    </section>
+
+    <section id="hash" class="panel" role="tabpanel" hidden>
+      <h2>Hash</h2>
+      <p class="hint">SHA-1 is shown for checksums only; it is broken for security use.</p>
+      <textarea id="hash-in" rows="4" spellcheck="false" placeholder="Text to hash"></textarea>
+      <label class="file">…or drop / pick a file <input id="hash-file" type="file"></label>
+      <table class="hashes"><tbody id="hash-out"></tbody></table>
+    </section>
+
+    <section id="encrypt" class="panel" role="tabpanel" hidden>
+      <h2>Encrypt text</h2>
+      <p class="hint">AES-256-GCM with a key from PBKDF2-SHA256 (600,000 iterations), a random salt and IV each time. Tampering is detected.</p>
+      <textarea id="enc-in" rows="5" spellcheck="false" placeholder="Plain text, or an FK1.… payload to decrypt"></textarea>
+      <div class="row">
+        <input id="enc-pw" type="password" autocomplete="new-password" placeholder="Password">
+        <button id="enc-btn">Encrypt</button>
+        <button id="dec-btn" class="ghost">Decrypt</button>
+      </div>
+      <textarea id="enc-out" rows="5" readonly spellcheck="false" placeholder="Result"></textarea>
+      <p id="enc-status" class="status" role="status"></p>
+    </section>
+
+    <section id="jwt" class="panel" role="tabpanel" hidden>
+      <h2>JWT inspector</h2>
+      <p class="hint">Decodes and audits a token. It does not verify the signature, so never trust what it shows.</p>
+      <textarea id="jwt-in" rows="4" spellcheck="false" placeholder="eyJhbGciOi…"></textarea>
+      <ul id="jwt-warn" class="notes warn"></ul>
+      <div class="cols">
+        <div><h3>Header</h3><pre id="jwt-h" class="mono"></pre></div>
+        <div><h3>Payload</h3><pre id="jwt-p" class="mono"></pre></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>MIT · <a href="https://github.com/shizukaprotect/frostkey">source</a> · by <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
