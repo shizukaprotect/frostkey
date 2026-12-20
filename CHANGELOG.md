@@ -1,14 +1,21 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.0] — 2026-12-20
 
 ### Added
+- **Turkish interface.** Switch between English and Turkish from the header; Turkish is picked
+  automatically for Turkish browsers and the choice is remembered. Errors, warnings, units and
+  number formats are translated too.
+- **Browser tests in CI.** Nine Playwright tests run the built app in Chromium on every push
+  (text and file round trips, breach-check privacy, passphrase flows, Turkish UI, phone layout,
+  offline mode). Deploys wait for them.
 - **Passphrase: pick your own words.** Browse or search the word list and tap words to put them
   in the passphrase. They land in random positions; the entropy shown counts only the random words.
 - **Passphrase: word-file first.** The tab now asks whether you have your own word file and shows
   the expected `.txt` format (one word per line) before generating anything.
 
 ### Fixed
+- The offline cache now includes every module; a test fails if a new module is not precached.
 - Generated values (passphrases, passwords, hashes, payloads) are marked `translate="no"`, so
   browser auto-translation no longer rewrites them into different words.
 

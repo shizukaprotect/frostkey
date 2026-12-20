@@ -27,6 +27,8 @@
 | **Encrypt** | Password-based encryption of text **and files** (up to 256 MB) | AES-256-GCM, key from PBKDF2-HMAC-SHA256 with 600,000 iterations, fresh salt and IV every time |
 | **JWT** | Decodes a token and flags risky settings | Warns on `alg: none`, HMAC algorithms, missing/expired `exp`, future `nbf`. It does **not** verify signatures. |
 
+The interface is available in **English and Turkish** (switch in the header).
+
 FrostKey is also an **installable app**: open it once, press *Install app* (or *Add to Home Screen*)
 and it works without a connection.
 
@@ -53,8 +55,9 @@ and it works without a connection.
 git clone https://github.com/shizukaprotect/frostkey && cd frostkey
 npm install          # TypeScript only
 npm start            # builds, then serves on http://localhost:8000
-npm test             # 19 tests, run straight from the .ts sources (Node.js >= 22.6)
+npm test             # 25 unit tests, run straight from the .ts sources (Node.js >= 22.6)
 npm run typecheck
+npx playwright install chromium && npm run test:e2e   # 9 browser tests
 ```
 
 ## Layout
@@ -64,10 +67,12 @@ index.html              UI shell and CSP
 src/core.ts             crypto, generator, strength, JWT, files, breach check (pure functions)
 src/passphrase.ts       passphrases and word-list parsing
 src/wordlists/          built-in English and Turkish lists
+src/i18n.ts             English and Turkish strings
 src/app.ts              DOM wiring
 sw.js                   service worker (offline cache)
 manifest.webmanifest    install metadata
-test/                   node:test suites
+test/                   node:test unit suites
+test/e2e/               Playwright browser tests
 ```
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
