@@ -1,6 +1,7 @@
 import {
   analyzePassword, generatePassword, digest, HASHES, encryptText, decryptText, decodeJwt,
   encryptFile, decryptFile, isEncryptedFile, safeFileName, FILE_EXTENSION, MAX_FILE_BYTES,
+  pwnedCount,
   type CharsetName,
 } from "./core.ts";
 
@@ -192,5 +193,28 @@ fileBtn.addEventListener("click", async () => {
     fileStatus((e as Error).message, false);
   } finally {
     fileBtn.disabled = false;
+  }
+});
+
+// ---------- breach check ----------
+const pwnedBtn = $<HTMLButtonElement>("pwned-btn");
+const pwnedOut = $("pwned-out");
+pw.addEventListener("input", () => { pwnedOut.textContent = ""; });
+pwnedBtn.addEventListener("click", async () => {
+  if (!pw.value) { pwnedOut.textContent = "Type a password first."; pwnedOut.className = "status err"; return; }
+  pwnedBtn.disabled = true;
+  pwnedOut.textContent = "Checking…";
+  pwnedOut.className = "status";
+  try {
+    const n = await pwnedCount(pw.value);
+    pwnedOut.textContent = n
+      ? `Found in ${n.toLocaleString("en-US")} breaches. Do not use this password.`
+      : "Not found in known breaches. That alone does not make it strong.";
+    pwnedOut.className = `status ${n ? "err" : "ok"}`;
+  } catch (e) {
+    pwnedOut.textContent = navigator.onLine ? `Check failed: ${(e as Error).message}` : "You are offline; the breach check needs a connection.";
+    pwnedOut.className = "status err";
+  } finally {
+    pwnedBtn.disabled = false;
   }
 });

@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- Nothing leaves the page: no network access, no third-party scripts. -->
+  <!-- Nothing leaves the page except the opt-in breach check (5 hex chars of a SHA-1) to api.pwnedpasswords.com. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.pwnedpasswords.com; form-action 'none'; base-uri 'none'">
   <meta name="referrer" content="no-referrer">
   <title>FrostKey — client-side crypto toolkit</title>
   <meta name="description" content="Password strength, password generator, hashing, AES-256-GCM text encryption and JWT inspection. Runs entirely in your browser.">
@@ -21,7 +21,7 @@
         <p>Client-side crypto toolkit · nothing leaves your browser</p>
       </div>
     </div>
-    <span class="badge" title="Content-Security-Policy blocks all network requests">offline · CSP connect-src 'none'</span>
+    <span class="badge" title="The Content-Security-Policy allows a single host: the opt-in breach check">local-first · CSP-locked</span>
   </header>
 
   <nav class="tabs" role="tablist">
@@ -47,6 +47,14 @@
         <div><dt>Crack time</dt><dd id="pw-time">–</dd></div>
       </dl>
       <ul id="pw-notes" class="notes"></ul>
+      <div class="sub">
+        <h3>Known breaches</h3>
+        <p class="hint">Checks <a href="https://haveibeenpwned.com/Passwords" rel="noreferrer">Have I Been Pwned</a> with k-anonymity: only the first 5 characters of the password's SHA-1 hash are sent, never the password. This is the only network request FrostKey can make, and only when you press the button.</p>
+        <div class="row">
+          <button id="pwned-btn" class="ghost">Check breaches</button>
+          <p id="pwned-out" class="status" role="status"></p>
+        </div>
+      </div>
     </section>
 
     <section id="generate" class="panel" role="tabpanel" hidden>

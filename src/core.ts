@@ -290,3 +290,40 @@ export function decodeJwt(token: string): JwtReport {
   if (typeof nbf === "number" && nbf > now) warnings.push("The token is not valid yet (nbf is in the future).");
   return { header, payload, signature: parts[2]!, warnings };
 }
+
+// ---------- breach check (Have I Been Pwned, k-anonymity) ----------
+// Only the first 5 hex characters of the password's SHA-1 leave the device. The API answers with
+// every suffix that shares that prefix; the match is done locally. "Add-Padding" makes the
+// service pad each answer with fake zero-count rows so its size reveals nothing either.
+
+export const HIBP_ORIGIN = "https://api.pwnedpasswords.com";
+
+export async function pwnedRange(password: string): Promise<{ prefix: string; suffix: string }> {
+  const hash = (await digest("SHA-1", password)).toUpperCase();
+  return { prefix: hash.slice(0, 5), suffix: hash.slice(5) };
+}
+
+/** Count for `suffix` in a range response ("SUFFIX:COUNT" lines); 0 when absent or padding. */
+export function countInRange(body: string, suffix: string): number {
+  const want = suffix.toUpperCase();
+  for (const line of body.split(/\r?\n/)) {
+    const [s, c] = line.trim().split(":");
+    if (s?.toUpperCase() === want) return Number.parseInt(c ?? "0", 10) || 0;
+  }
+  return 0;
+}
+
+export type Fetcher = (url: string, init: RequestInit) => Promise<Pick<Response, "ok" | "status" | "text">>;
+
+export async function pwnedCount(password: string, fetcher: Fetcher = (u, i) => fetch(u, i)): Promise<number> {
+  if (!password) throw new Error("enter a password first");
+  const { prefix, suffix } = await pwnedRange(password);
+  const res = await fetcher(`${HIBP_ORIGIN}/range/${prefix}`, {
+    headers: { "Add-Padding": "true" },
+    cache: "no-store",
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+  });
+  if (!res.ok) throw new Error(`breach service answered ${res.status}`);
+  return countInRange(await res.text(), suffix);
+}

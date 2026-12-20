@@ -4,6 +4,7 @@ import {
   digest, encryptText, decryptText, generatePassword, analyzePassword,
   crackTime, decodeJwt, CHARSETS, toBase64,
   encryptFile, decryptFile, isEncryptedFile, safeFileName, randomIndex,
+  pwnedRange, pwnedCount, countInRange, type Fetcher,
 } from "../src/core.ts";
 
 const FAST = 1_000; // keep PBKDF2 cheap in tests
@@ -109,4 +110,23 @@ test("file names are sanitised", () => {
 test("randomIndex stays in range and validates input", () => {
   for (let i = 0; i < 1000; i++) { const v = randomIndex(7); assert.ok(v >= 0 && v < 7); }
   assert.throws(() => randomIndex(0), RangeError);
+});
+
+test("breach check sends only a 5-char prefix and matches locally", async () => {
+  // SHA-1("password") = 5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8
+  const { prefix, suffix } = await pwnedRange("password");
+  assert.equal(prefix, "5BAA6");
+  assert.equal(suffix, "1E4C9B93F3F0682250B6CF8331B7EE68FD8");
+  let seen = "";
+  const fake: Fetcher = async (url, init) => {
+    seen = url;
+    assert.equal((init.headers as Record<string, string>)["Add-Padding"], "true");
+    return { ok: true, status: 200, text: async () => "0018A45C4D1DEF81644B54AB7F969B88D65:1\r\n1E4C9B93F3F0682250B6CF8331B7EE68FD8:9659365\r\nFFFF:0" };
+  };
+  assert.equal(await pwnedCount("password", fake), 9659365);
+  assert.equal(seen, "https://api.pwnedpasswords.com/range/5BAA6");
+  assert.ok(!seen.includes(suffix));
+  assert.equal(countInRange("ABC:5\nDEF:0", "def"), 0);
+  const down: Fetcher = async () => ({ ok: false, status: 503, text: async () => "" });
+  await assert.rejects(pwnedCount("x", down), /503/);
 });

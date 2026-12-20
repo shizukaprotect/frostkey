@@ -79,3 +79,4 @@ a { color: var(--ice); }
 .drop:hover, .drop.over { border-color: var(--accent); color: var(--text); }
 .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 button:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+.row > .status { flex: 1; align-self: center; }
