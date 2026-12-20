@@ -1,0 +1,195 @@
+// FrostKey core — pure functions on top of the Web Crypto API.
+// Works unchanged in modern browsers and in Node.js >= 20 (globalThis.crypto).
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+export const PBKDF2_ITERATIONS = 600_000; // OWASP 2023 recommendation for PBKDF2-HMAC-SHA256
+const MAGIC = "FK1"; // payload format version
+
+// ---------- encoding helpers ----------
+
+export function toHex(buf) {
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function toBase64(buf) {
+  let s = "";
+  for (const b of new Uint8Array(buf)) s += String.fromCharCode(b);
+  return btoa(s);
+}
+
+export function fromBase64(str) {
+  const s = atob(str);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+export function fromBase64Url(str) {
+  let s = str.replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  return fromBase64(s);
+}
+
+// ---------- hashing ----------
+
+export const HASHES = ["SHA-1", "SHA-256", "SHA-384", "SHA-512"];
+
+export async function digest(algorithm, data) {
+  if (!HASHES.includes(algorithm)) throw new Error(`unsupported hash: ${algorithm}`);
+  const bytes = typeof data === "string" ? enc.encode(data) : data;
+  return toHex(await crypto.subtle.digest(algorithm, bytes));
+}
+
+// ---------- AES-256-GCM with a password ----------
+// Payload: "FK1." + base64( salt[16] | iv[12] | ciphertext+tag )
+
+async function deriveKey(password, salt, iterations) {
+  const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations },
+    base,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+
+export async function encryptText(plaintext, password, iterations = PBKDF2_ITERATIONS) {
+  if (!password) throw new Error("password is required");
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(password, salt, iterations);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(plaintext)));
+  const blob = new Uint8Array(salt.length + iv.length + ct.length);
+  blob.set(salt, 0);
+  blob.set(iv, 16);
+  blob.set(ct, 28);
+  return `${MAGIC}.${toBase64(blob)}`;
+}
+
+export async function decryptText(payload, password, iterations = PBKDF2_ITERATIONS) {
+  const [magic, body] = String(payload).trim().split(".");
+  if (magic !== MAGIC || !body) throw new Error("not a FrostKey payload");
+  let blob;
+  try { blob = fromBase64(body); } catch { throw new Error("payload is not valid base64"); }
+  if (blob.length < 16 + 12 + 16) throw new Error("payload is truncated");
+  const key = await deriveKey(password, blob.slice(0, 16), iterations);
+  try {
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: blob.slice(16, 28) }, key, blob.slice(28));
+    return dec.decode(pt);
+  } catch {
+    throw new Error("wrong password or tampered data");
+  }
+}
+
+// ---------- password generator (unbiased) ----------
+
+export const CHARSETS = {
+  lower: "abcdefghijklmnopqrstuvwxyz",
+  upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+  digits: "0123456789",
+  symbols: "!@#$%^&*()-_=+[]{};:,.<>?/~",
+};
+
+function randomIndex(n) {
+  // rejection sampling: avoids the modulo bias of `random % n`
+  const limit = Math.floor(0x100000000 / n) * n;
+  const buf = new Uint32Array(1);
+  do crypto.getRandomValues(buf); while (buf[0] >= limit);
+  return buf[0] % n;
+}
+
+export function generatePassword(length = 20, sets = ["lower", "upper", "digits", "symbols"]) {
+  const chosen = sets.map((s) => CHARSETS[s]).filter(Boolean);
+  if (!chosen.length) throw new Error("pick at least one character set");
+  if (length < chosen.length) throw new Error("length is shorter than the number of sets");
+  // one character from every chosen set, the rest from the union, then shuffle
+  const all = chosen.join("");
+  const out = chosen.map((cs) => cs[randomIndex(cs.length)]);
+  while (out.length < length) out.push(all[randomIndex(all.length)]);
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = randomIndex(i + 1);
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out.join("");
+}
+
+// ---------- password strength ----------
+
+const COMMON = new Set([
+  "password", "123456", "12345678", "123456789", "qwerty", "abc123", "111111", "letmein",
+  "iloveyou", "admin", "welcome", "monkey", "dragon", "football", "sifre", "parola", "123123",
+]);
+
+export function analyzePassword(pw) {
+  const notes = [];
+  if (!pw) return { entropy: 0, score: 0, label: "empty", crackTime: "instant", notes };
+
+  let pool = 0;
+  if (/[a-z]/.test(pw)) pool += 26;
+  if (/[A-Z]/.test(pw)) pool += 26;
+  if (/[0-9]/.test(pw)) pool += 10;
+  if (/[^a-zA-Z0-9]/.test(pw)) pool += 33;
+
+  const unique = new Set(pw).size;
+  // characters beyond the first repetition of a symbol add less information
+  const effectiveLen = unique + (pw.length - unique) * 0.5;
+  let entropy = effectiveLen * Math.log2(pool);
+
+  const lower = pw.toLowerCase();
+  if (COMMON.has(lower) || COMMON.has(lower.replace(/[0-9!]+$/, ""))) {
+    entropy = Math.min(entropy, 10);
+    notes.push("This is one of the most common passwords.");
+  }
+  if (/(.)\1{2,}/.test(pw)) { entropy -= 8; notes.push("Avoid repeating the same character."); }
+  if (/(?:0123|1234|2345|3456|4567|5678|6789|abcd|bcde|cdef|qwer|wert|asdf|zxcv)/i.test(pw)) {
+    entropy -= 10; notes.push("Avoid sequences like 1234 or qwerty.");
+  }
+  if (/^(19|20)\d{2}$/.test(pw.slice(-4))) { entropy -= 6; notes.push("Years at the end are easy to guess."); }
+  if (pw.length < 12) notes.push("Use at least 12 characters.");
+  if (pool <= 36) notes.push("Mix upper case, digits and symbols.");
+  entropy = Math.max(0, Math.round(entropy * 10) / 10);
+
+  const score = entropy < 28 ? 0 : entropy < 36 ? 1 : entropy < 60 ? 2 : entropy < 80 ? 3 : 4;
+  const label = ["very weak", "weak", "fair", "strong", "very strong"][score];
+  return { entropy, score, label, crackTime: crackTime(entropy), notes };
+}
+
+// offline attack against a fast hash: 1e10 guesses/second, average case = half the space
+export function crackTime(entropy, guessesPerSecond = 1e10) {
+  const seconds = 2 ** entropy / 2 / guessesPerSecond;
+  const units = [["years", 31_557_600], ["days", 86_400], ["hours", 3_600], ["minutes", 60], ["seconds", 1]];
+  if (seconds < 1) return "instant";
+  for (const [name, size] of units) {
+    if (seconds >= size) {
+      const v = seconds / size;
+      if (name === "years" && v >= 1e6) return "centuries+";
+      return `${v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString("en-US")} ${name}`;
+    }
+  }
+  return "instant";
+}
+
+// ---------- JWT inspection (decode only, never trusts it) ----------
+
+export function decodeJwt(token) {
+  const parts = String(token).trim().split(".");
+  if (parts.length !== 3) throw new Error("a JWT has three dot-separated parts");
+  const parse = (p, what) => {
+    try { return JSON.parse(dec.decode(fromBase64Url(p))); }
+    catch { throw new Error(`${what} is not valid base64url JSON`); }
+  };
+  const header = parse(parts[0], "header");
+  const payload = parse(parts[1], "payload");
+  const warnings = [];
+  const alg = String(header.alg ?? "");
+  if (!alg || alg.toLowerCase() === "none") warnings.push('alg is "none": the token is unsigned and must be rejected.');
+  if (/^HS/.test(alg)) warnings.push(`${alg} uses a shared secret; make sure it is long and random.`);
+  const now = Math.floor(Date.now() / 1000);
+  if (typeof payload.exp === "number" && payload.exp < now) warnings.push("The token has expired (exp is in the past).");
+  if (payload.exp === undefined) warnings.push("No exp claim: the token never expires.");
+  if (typeof payload.nbf === "number" && payload.nbf > now) warnings.push("The token is not valid yet (nbf is in the future).");
+  return { header, payload, signature: parts[2], warnings };
+}
