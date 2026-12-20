@@ -4,7 +4,7 @@ import {
   digest, encryptText, decryptText, generatePassword, analyzePassword,
   crackTime, decodeJwt, CHARSETS, toBase64,
   encryptFile, decryptFile, isEncryptedFile, safeFileName, randomIndex,
-  pwnedRange, pwnedCount, countInRange, type Fetcher,
+  pwnedRange, pwnedCount, countInRange, crackTimeParts, type Fetcher,
 } from "../src/core.ts";
 
 const FAST = 1_000; // keep PBKDF2 cheap in tests
@@ -129,4 +129,16 @@ test("breach check sends only a 5-char prefix and matches locally", async () => 
   assert.equal(countInRange("ABC:5\nDEF:0", "def"), 0);
   const down: Fetcher = async () => ({ ok: false, status: 503, text: async () => "" });
   await assert.rejects(pwnedCount("x", down), /503/);
+});
+
+test("language-neutral codes match the English text", () => {
+  const r = analyzePassword("password1234");
+  assert.equal(r.codes.length, r.notes.length);
+  assert.ok(r.codes.includes("common") && r.codes.includes("sequence"));
+  assert.deepEqual(crackTimeParts(10), { value: 0, unit: "instant" });
+  assert.deepEqual(crackTimeParts(200), { value: 0, unit: "centuries" });
+  assert.equal(crackTimeParts(62.1).unit, "years");
+  const b64u = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const j = decodeJwt(`${b64u({ alg: "HS256" })}.${b64u({})}.x`);
+  assert.deepEqual(j.issues, [{ code: "hmac", alg: "HS256" }, { code: "no-exp" }]);
 });

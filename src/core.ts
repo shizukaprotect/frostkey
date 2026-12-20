@@ -204,17 +204,24 @@ const COMMON = new Set([
   "iloveyou", "admin", "welcome", "monkey", "dragon", "football", "sifre", "parola", "123123",
 ]);
 
+export type NoteCode = "common" | "repeat" | "sequence" | "year" | "short" | "mix";
+
 export interface StrengthReport {
   entropy: number;
   score: 0 | 1 | 2 | 3 | 4;
   label: string;
   crackTime: string;
+  /** English advice, one per entry in `codes` */
   notes: string[];
+  /** language-neutral codes for the same advice, for translated UIs */
+  codes: NoteCode[];
 }
 
 export function analyzePassword(pw: string): StrengthReport {
   const notes: string[] = [];
-  if (!pw) return { entropy: 0, score: 0, label: "empty", crackTime: "instant", notes };
+  const codes: NoteCode[] = [];
+  const note = (code: NoteCode, text: string): void => { codes.push(code); notes.push(text); };
+  if (!pw) return { entropy: 0, score: 0, label: "empty", crackTime: "instant", notes, codes };
 
   let pool = 0;
   if (/[a-z]/.test(pw)) pool += 26;
@@ -230,44 +237,58 @@ export function analyzePassword(pw: string): StrengthReport {
   const lower = pw.toLowerCase();
   if (COMMON.has(lower) || COMMON.has(lower.replace(/[0-9!]+$/, ""))) {
     entropy = Math.min(entropy, 10);
-    notes.push("This is one of the most common passwords.");
+    note("common", "This is one of the most common passwords.");
   }
-  if (/(.)\1{2,}/.test(pw)) { entropy -= 8; notes.push("Avoid repeating the same character."); }
+  if (/(.)\1{2,}/.test(pw)) { entropy -= 8; note("repeat", "Avoid repeating the same character."); }
   if (/(?:0123|1234|2345|3456|4567|5678|6789|abcd|bcde|cdef|qwer|wert|asdf|zxcv)/i.test(pw)) {
-    entropy -= 10; notes.push("Avoid sequences like 1234 or qwerty.");
+    entropy -= 10; note("sequence", "Avoid sequences like 1234 or qwerty.");
   }
-  if (/^(19|20)\d{2}$/.test(pw.slice(-4))) { entropy -= 6; notes.push("Years at the end are easy to guess."); }
-  if (pw.length < 12) notes.push("Use at least 12 characters.");
-  if (pool <= 36) notes.push("Mix upper case, digits and symbols.");
+  if (/^(19|20)\d{2}$/.test(pw.slice(-4))) { entropy -= 6; note("year", "Years at the end are easy to guess."); }
+  if (pw.length < 12) note("short", "Use at least 12 characters.");
+  if (pool <= 36) note("mix", "Mix upper case, digits and symbols.");
   entropy = Math.max(0, Math.round(entropy * 10) / 10);
 
   const score = (entropy < 28 ? 0 : entropy < 36 ? 1 : entropy < 60 ? 2 : entropy < 80 ? 3 : 4) as StrengthReport["score"];
   const label = ["very weak", "weak", "fair", "strong", "very strong"][score]!;
-  return { entropy, score, label, crackTime: crackTime(entropy), notes };
+  return { entropy, score, label, crackTime: crackTime(entropy), notes, codes };
 }
 
+export type CrackUnit = "instant" | "seconds" | "minutes" | "hours" | "days" | "years" | "centuries";
+
 /** Offline attack against a fast hash: 1e10 guesses/second, average case = half the space. */
-export function crackTime(entropy: number, guessesPerSecond = 1e10): string {
+export function crackTimeParts(entropy: number, guessesPerSecond = 1e10): { value: number; unit: CrackUnit } {
   const seconds = 2 ** entropy / 2 / guessesPerSecond;
-  const units: [string, number][] = [["years", 31_557_600], ["days", 86_400], ["hours", 3_600], ["minutes", 60], ["seconds", 1]];
-  if (seconds < 1) return "instant";
-  for (const [name, size] of units) {
+  const units: [CrackUnit, number][] = [["years", 31_557_600], ["days", 86_400], ["hours", 3_600], ["minutes", 60], ["seconds", 1]];
+  if (seconds < 1) return { value: 0, unit: "instant" };
+  for (const [unit, size] of units) {
     if (seconds >= size) {
       const v = seconds / size;
-      if (name === "years" && v >= 1e6) return "centuries+";
-      return `${v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString("en-US")} ${name}`;
+      if (unit === "years" && v >= 1e6) return { value: 0, unit: "centuries" };
+      return { value: v < 10 ? Math.round(v * 10) / 10 : Math.round(v), unit };
     }
   }
-  return "instant";
+  return { value: 0, unit: "instant" };
+}
+
+/** English rendering of crackTimeParts, e.g. "7.8 years". */
+export function crackTime(entropy: number, guessesPerSecond = 1e10): string {
+  const { value, unit } = crackTimeParts(entropy, guessesPerSecond);
+  if (unit === "instant") return "instant";
+  if (unit === "centuries") return "centuries+";
+  return `${value < 10 ? value.toFixed(1) : value.toLocaleString("en-US")} ${unit}`;
 }
 
 // ---------- JWT inspection (decode only, never trusts it) ----------
+
+export type JwtIssue = { code: "alg-none" } | { code: "hmac"; alg: string } | { code: "expired" } | { code: "no-exp" } | { code: "not-yet" };
 
 export interface JwtReport {
   header: Record<string, unknown>;
   payload: Record<string, unknown>;
   signature: string;
+  /** English warnings, one per entry in `issues` */
   warnings: string[];
+  issues: JwtIssue[];
 }
 
 export function decodeJwt(token: string): JwtReport {
@@ -280,15 +301,20 @@ export function decodeJwt(token: string): JwtReport {
   const header = parse(parts[0]!, "header");
   const payload = parse(parts[1]!, "payload");
   const warnings: string[] = [];
+  const issues: JwtIssue[] = [];
   const alg = String(header["alg"] ?? "");
-  if (!alg || alg.toLowerCase() === "none") warnings.push('alg is "none": the token is unsigned and must be rejected.');
-  if (/^HS/.test(alg)) warnings.push(`${alg} uses a shared secret; make sure it is long and random.`);
+  if (!alg || alg.toLowerCase() === "none") {
+    issues.push({ code: "alg-none" }); warnings.push('alg is "none": the token is unsigned and must be rejected.');
+  }
+  if (/^HS/.test(alg)) {
+    issues.push({ code: "hmac", alg }); warnings.push(`${alg} uses a shared secret; make sure it is long and random.`);
+  }
   const now = Math.floor(Date.now() / 1000);
   const exp = payload["exp"], nbf = payload["nbf"];
-  if (typeof exp === "number" && exp < now) warnings.push("The token has expired (exp is in the past).");
-  if (exp === undefined) warnings.push("No exp claim: the token never expires.");
-  if (typeof nbf === "number" && nbf > now) warnings.push("The token is not valid yet (nbf is in the future).");
-  return { header, payload, signature: parts[2]!, warnings };
+  if (typeof exp === "number" && exp < now) { issues.push({ code: "expired" }); warnings.push("The token has expired (exp is in the past)."); }
+  if (exp === undefined) { issues.push({ code: "no-exp" }); warnings.push("No exp claim: the token never expires."); }
+  if (typeof nbf === "number" && nbf > now) { issues.push({ code: "not-yet" }); warnings.push("The token is not valid yet (nbf is in the future)."); }
+  return { header, payload, signature: parts[2]!, warnings, issues };
 }
 
 // ---------- breach check (Have I Been Pwned, k-anonymity) ----------
