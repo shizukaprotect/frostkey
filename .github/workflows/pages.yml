@@ -18,8 +18,11 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
-      - run: npm run typecheck
-      - run: npm test
+      # Failures are echoed as annotations so they are readable without opening the logs.
+      - name: Type-check
+        run: npm run typecheck > typecheck.log 2>&1 || { sed 's/^/::error title=typecheck::/' typecheck.log; exit 1; }
+      - name: Test
+        run: npm test > test.log 2>&1 || { grep -E "not ok|Error|error|expected|actual" test.log | head -40 | sed 's/^/::error title=test::/'; exit 1; }
 
   deploy:
     needs: test
