@@ -1,0 +1,31 @@
+name: lockfile
+
+# Keeps package-lock.json in step with package.json, so CI installs exactly the same versions
+# every time (`npm ci`). Runs when package.json changes on main, or by hand.
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Resolve dependencies (no install scripts)
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Commit the lockfile if it changed
+        run: |
+          git add package-lock.json
+          if git diff --cached --quiet; then echo "lockfile up to date"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build: update package-lock.json"
+          git push
