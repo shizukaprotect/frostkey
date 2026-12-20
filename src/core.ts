@@ -365,3 +365,90 @@ export async function pwnedCount(password: string, fetcher: Fetcher = (u, i) => 
   if (!res.ok) throw new Error(`breach service answered ${res.status}`);
   return countInRange(await res.text(), suffix);
 }
+
+// ---------- JWT signature verification ----------
+// Supports HS256/384/512 (shared secret), RS256/384/512 and PS256/384/512 (RSA public key),
+// ES256/384/512 (EC public key) and EdDSA (Ed25519 public key). Keys: a PEM "PUBLIC KEY"
+// (SPKI), a JWK, or, for HS*, the secret as text.
+// Algorithm confusion is refused: an HS* token is never checked against something that looks
+// like a public key (an attacker could sign with the public key as the HMAC secret), and an
+// asymmetric token is never checked against a plain secret.
+
+export interface JwtVerdict { valid: boolean; alg: string }
+
+const HASH: Record<string, string> = { "256": "SHA-256", "384": "SHA-384", "512": "SHA-512" };
+const EC: Record<string, { curve: string; sigLen: number }> = {
+  ES256: { curve: "P-256", sigLen: 64 }, ES384: { curve: "P-384", sigLen: 96 }, ES512: { curve: "P-521", sigLen: 132 },
+};
+
+type ParsedKey =
+  | { kind: "secret"; bytes: Uint8Array<ArrayBuffer> }
+  | { kind: "spki"; der: Uint8Array<ArrayBuffer> }
+  | { kind: "jwk"; jwk: JsonWebKey };
+
+function parseKey(text: string): ParsedKey {
+  const t = text.trim();
+  if (!t) throw new Error("enter the secret or public key");
+  if (/-----BEGIN CERTIFICATE-----/.test(t)) throw new Error("paste the public key, not a certificate");
+  if (/-----BEGIN RSA PUBLIC KEY-----/.test(t)) throw new Error("convert the PKCS#1 key to an SPKI PEM (BEGIN PUBLIC KEY)");
+  if (/PRIVATE KEY-----/.test(t)) throw new Error("never paste a private key; use the public key");
+  const pem = /-----BEGIN PUBLIC KEY-----([\s\S]+?)-----END PUBLIC KEY-----/.exec(t);
+  if (pem) {
+    try { return { kind: "spki", der: fromBase64(pem[1]!.replace(/\s+/g, "")) }; } catch { throw new Error("the PEM key is not valid base64"); }
+  }
+  if (t.startsWith("{")) {
+    let jwk: JsonWebKey;
+    try { jwk = JSON.parse(t) as JsonWebKey; } catch { throw new Error("the JWK is not valid JSON"); }
+    if ((jwk as { d?: unknown }).d !== undefined) throw new Error("never paste a private key; use the public key");
+    return { kind: "jwk", jwk };
+  }
+  return { kind: "secret", bytes: enc.encode(t) };
+}
+
+export async function verifyJwt(token: string, keyText: string): Promise<JwtVerdict> {
+  const parts = String(token).trim().split(".");
+  if (parts.length !== 3) throw new Error("a JWT has three dot-separated parts");
+  const { header } = decodeJwt(parts.join("."));
+  const alg = String(header["alg"] ?? "");
+  if (!alg || alg.toLowerCase() === "none") throw new Error("the token is unsigned (alg none)");
+  const data = enc.encode(`${parts[0]}.${parts[1]}`);
+  let sig: Uint8Array<ArrayBuffer>;
+  try { sig = fromBase64Url(parts[2]!); } catch { return { valid: false, alg }; }
+  const key = parseKey(keyText);
+  const bits = alg.slice(2);
+  const hash = HASH[bits];
+
+  let algo: AlgorithmIdentifier | RsaHashedImportParams | EcKeyImportParams | HmacImportParams;
+  let verifyParams: AlgorithmIdentifier | RsaPssParams | EcdsaParams;
+  if (/^HS(256|384|512)$/.test(alg)) {
+    if (key.kind === "spki" || (key.kind === "jwk" && key.jwk.kty !== "oct")) {
+      throw new Error("refusing to check an HS token with a public key (algorithm confusion)");
+    }
+    algo = { name: "HMAC", hash: hash! };
+    verifyParams = "HMAC";
+  } else if (/^(RS|PS|ES)(256|384|512)$/.test(alg) || alg === "EdDSA" || alg === "Ed25519") {
+    if (key.kind === "secret" || (key.kind === "jwk" && key.jwk.kty === "oct")) {
+      throw new Error(`${alg} needs a public key, not a secret`);
+    }
+    if (alg.startsWith("RS")) { algo = { name: "RSASSA-PKCS1-v1_5", hash: hash! }; verifyParams = "RSASSA-PKCS1-v1_5"; }
+    else if (alg.startsWith("PS")) { algo = { name: "RSA-PSS", hash: hash! }; verifyParams = { name: "RSA-PSS", saltLength: Number(bits) / 8 }; }
+    else if (alg.startsWith("ES")) {
+      const ec = EC[alg]!;
+      if (sig.length !== ec.sigLen) return { valid: false, alg };
+      algo = { name: "ECDSA", namedCurve: ec.curve };
+      verifyParams = { name: "ECDSA", hash: hash! };
+    } else { algo = { name: "Ed25519" }; verifyParams = "Ed25519"; }
+  } else {
+    throw new Error(`unsupported algorithm: ${alg}`);
+  }
+
+  let cryptoKey: CryptoKey;
+  try {
+    if (key.kind === "secret") cryptoKey = await crypto.subtle.importKey("raw", key.bytes, algo, false, ["verify"]);
+    else if (key.kind === "spki") cryptoKey = await crypto.subtle.importKey("spki", key.der, algo, false, ["verify"]);
+    else cryptoKey = await crypto.subtle.importKey("jwk", { ...key.jwk, key_ops: ["verify"] }, algo, false, ["verify"]);
+  } catch {
+    throw new Error(`the key does not fit ${alg}`);
+  }
+  return { valid: await crypto.subtle.verify(verifyParams, cryptoKey, sig, data), alg };
+}

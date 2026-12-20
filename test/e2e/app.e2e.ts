@@ -159,18 +159,99 @@ test("large file is processed in chunks with progress", async () => {
   await ctx.close();
 });
 
+test("files over 64 MB stream to disk; a wrong password saves nothing", async () => {
+  const { ctx, page, errors } = await open("#encrypt");
+  // stand-in for the File System Access API save dialog
+  await page.evaluate(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w["showSaveFilePicker"] = async ({ suggestedName }: { suggestedName: string }) => {
+      const rec = { name: suggestedName, parts: [] as Uint8Array[], closed: false, aborted: false };
+      w["__saved"] = rec;
+      return { createWritable: async () => ({
+        write: async (d: Uint8Array) => { rec.parts.push(d.slice()); },
+        close: async () => { rec.closed = true; },
+        abort: async () => { rec.aborted = true; },
+      }) };
+    };
+  });
+  const big = join(tmp, "disk.bin");
+  const data = Buffer.alloc(65 * 1024 * 1024 + 99);
+  for (let i = 0; i < data.length; i += 65536) data.writeUInt32LE(i, i);
+  await writeFile(big, data);
+  await page.setInputFiles("#file-in", big);
+  await page.fill("#file-pw", "demo123");
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await page.click("#file-btn");
+  await page.waitForFunction(() => /Encrypted:/.test(document.getElementById("file-status")?.textContent ?? ""), null, { timeout: 120_000 });
+  const enc = await page.evaluate(() => {
+    const rec = (window as unknown as { __saved: { name: string; parts: Uint8Array[]; closed: boolean } }).__saved;
+    const size = rec.parts.reduce((n, p) => n + p.length, 0);
+    // feed the result back in as the next file
+    const dt = new DataTransfer();
+    dt.items.add(new File(rec.parts as BlobPart[], rec.name));
+    const input = document.getElementById("file-in") as HTMLInputElement;
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change"));
+    return { name: rec.name, size, closed: rec.closed };
+  });
+  assert.deepEqual(enc, { name: "disk.bin.fkey", size: data.length + 48 + 272 + 66 * 16, closed: true });
+  await page.waitForFunction(() => document.getElementById("file-btn")?.textContent === "Decrypt & download");
+
+  await page.fill("#file-pw", "wrong");
+  await page.click("#file-btn");
+  await page.waitForFunction(() => /wrong password/.test(document.getElementById("file-status")?.textContent ?? ""), null, { timeout: 60_000 });
+  const bad = await page.evaluate(() => (window as unknown as { __saved: { closed: boolean; aborted: boolean } }).__saved);
+  assert.equal(bad.closed, false);
+  assert.equal(bad.aborted, true);
+
+  await page.fill("#file-pw", "demo123");
+  await page.click("#file-btn");
+  await page.waitForFunction(() => /Decrypted and verified/.test(document.getElementById("file-status")?.textContent ?? ""), null, { timeout: 120_000 });
+  const digest = await page.evaluate(async () => {
+    const rec = (window as unknown as { __saved: { name: string; parts: Uint8Array[]; closed: boolean } }).__saved;
+    const buf = await new Blob(rec.parts as BlobPart[]).arrayBuffer();
+    const h = new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
+    return { name: rec.name, closed: rec.closed, hex: [...h].map((b) => b.toString(16).padStart(2, "0")).join("") };
+  });
+  const { createHash } = await import("node:crypto");
+  assert.deepEqual(digest, { name: "disk.bin", closed: true, hex: createHash("sha256").update(data).digest("hex") });
+  assert.equal(downloads, 0, "nothing should go through the download bar");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("JWT: verifies an HS256 signature and rejects a tampered token", async () => {
+  const { ctx, page, errors } = await open("#jwt");
+  const { createHmac } = await import("node:crypto");
+  const b64u = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const head = `${b64u({ alg: "HS256", typ: "JWT" })}.${b64u({ sub: "1", exp: 4102444800 })}`;
+  const token = `${head}.${createHmac("sha256", "s3cret").update(head).digest("base64url")}`;
+  await page.fill("#jwt-in", token);
+  await page.fill("#jwt-key", "s3cret");
+  await page.click("#jwt-verify");
+  await page.waitForFunction(() => /valid/.test(document.getElementById("jwt-status")?.textContent ?? ""));
+  assert.match((await page.textContent("#jwt-status"))!, /^Signature is valid \(HS256\)/);
+  await page.fill("#jwt-in", token.replace(/\.[^.]+\./, `.${b64u({ sub: "2", exp: 4102444800 })}.`));
+  assert.equal(await page.textContent("#jwt-status"), "", "an edit clears the old verdict");
+  await page.click("#jwt-verify");
+  await page.waitForFunction(() => /NOT valid/.test(document.getElementById("jwt-status")?.textContent ?? ""));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("passphrase: built-in list, picking words, and a .txt word file", async () => {
   const { ctx, page, errors } = await open("#passphrase");
   assert.ok(await page.isVisible("#pp-start"));
   assert.ok(await page.isHidden("#pp-main"));
   await page.click("#pp-no");
   await page.waitForSelector("#pp-chips button");
-  assert.equal((await page.textContent("#pp-out"))?.split("-").length, 6);
+  assert.equal((await page.textContent("#pp-out"))?.split("-").length, 7);
   await page.selectOption("#pp-lang", "tr");
   await page.fill("#pp-search", "yıldız");
   await page.click("#pp-chips button:text-is('yıldız')");
   assert.ok((await page.textContent("#pp-out"))?.split("-").includes("yıldız"));
-  assert.equal(await page.textContent("#pp-picked-count"), "Picked 1 / 6");
+  assert.equal(await page.textContent("#pp-picked-count"), "Picked 1 / 7");
 
   await page.click("#pp-change");
   await page.click("#pp-yes");

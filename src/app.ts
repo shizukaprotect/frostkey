@@ -1,5 +1,5 @@
 import {
-  analyzePassword, generatePassword, digest, HASHES, encryptText, decryptText, decodeJwt,
+  analyzePassword, generatePassword, digest, HASHES, encryptText, decryptText, decodeJwt, verifyJwt,
   safeFileName, FILE_EXTENSION,
   pwnedCount, crackTimeParts,
   type CharsetName,
@@ -157,7 +157,28 @@ $("dec-btn").addEventListener("click", () => runCipher("dec"));
 
 // ---------- JWT ----------
 const jwtIn = $<HTMLTextAreaElement>("jwt-in");
+const jwtKey = $<HTMLTextAreaElement>("jwt-key");
+function jwtStatus(msg: string, cls: "" | "ok" | "err"): void {
+  const s = $("jwt-status");
+  s.textContent = msg;
+  s.className = `status ${cls}`;
+}
+let jwtRun = 0;
+$("jwt-verify").addEventListener("click", async () => {
+  const run = ++jwtRun;
+  try {
+    const r = await verifyJwt(jwtIn.value, jwtKey.value);
+    if (run !== jwtRun) return;
+    jwtStatus(r.valid ? t("jwtValid", { alg: r.alg }) : t("jwtInvalid", { alg: r.alg }), r.valid ? "ok" : "err");
+  } catch (e) {
+    if (run === jwtRun) jwtStatus(errText(e), "err");
+  }
+});
+// a verdict belongs to one token and one key; clear it when either changes
+jwtKey.addEventListener("input", () => { jwtRun++; jwtStatus("", ""); });
 jwtIn.addEventListener("input", () => {
+  jwtRun++;
+  jwtStatus("", "");
   const token = jwtIn.value.trim();
   $("jwt-h").textContent = "";
   $("jwt-p").textContent = "";
@@ -173,9 +194,9 @@ jwtIn.addEventListener("input", () => {
 });
 
 // ---------- file encryption ----------
-// Files are read and encrypted in 1 MiB chunks (FKF2). The output is assembled as a Blob in
-// batches, so large files never sit in memory as one buffer; nothing is offered for download
-// until every chunk has been authenticated.
+// Files are read and encrypted in 1 MiB chunks (FKF2). Large outputs stream to disk where the
+// browser allows it; otherwise they are assembled as a Blob in batches, so they never sit in
+// memory as one buffer. Either way nothing is saved until every chunk has been authenticated.
 const fileIn = $<HTMLInputElement>("file-in");
 const filePw = $<HTMLInputElement>("file-pw");
 const fileBtn = $<HTMLButtonElement>("file-btn");
@@ -201,7 +222,9 @@ async function pickFile(file: File | undefined): Promise<void> {
   $("file-label").textContent = `${file.name} · ${humanSize(file.size)}`;
   fileBtn.textContent = picked.encrypted ? t("decDownload") : t("encDownload");
   fileBtn.disabled = false;
-  fileStatus(picked.encrypted ? t("fileDetected") : t("fileReady"), true);
+  const ready = picked.encrypted ? t("fileDetected") : t("fileReady");
+  if (file.size > MEMORY_WARNING && !savePicker()) fileStatus(`${ready} ${t("fileMemory")}`, true);
+  else fileStatus(ready, true);
 }
 
 /** Collects pieces into a Blob, folding them in every ~64 MiB so the browser can move them out of the JS heap. */
@@ -238,32 +261,78 @@ function download(blob: Blob, name: string): void {
 fileIn.addEventListener("change", () => pickFile(fileIn.files?.[0]));
 fileDrop.addEventListener("dragover", () => fileDrop.classList.add("over"));
 ["dragleave", "drop"].forEach((ev) => fileDrop.addEventListener(ev, () => fileDrop.classList.remove("over")));
+/** Where the output goes: straight to a file on disk where the browser allows it, otherwise a Blob. */
+interface Sink { add(part: Uint8Array<ArrayBuffer>): Promise<void>; size: number; finish(name: string): Promise<void>; abort(): Promise<void> }
+
+// Above this size, write to disk as we go if the browser can (desktop Chrome/Edge: File System
+// Access API). The browser writes to a temporary file and only replaces the target on close(),
+// so a wrong password, tampering or truncation never leaves a partial plaintext file behind.
+const DISK_THRESHOLD = 64 * 1024 * 1024;
+// Without that API the whole output must fit in memory; phones often give up well before this.
+const MEMORY_WARNING = 512 * 1024 * 1024;
+
+interface SaveHandle { createWritable(): Promise<{ write(d: Uint8Array<ArrayBuffer>): Promise<void>; close(): Promise<void>; abort(): Promise<void> }> }
+type SavePicker = (o: { suggestedName: string }) => Promise<SaveHandle>;
+const savePicker = (): SavePicker | undefined => (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
+
+async function diskSink(suggestedName: string): Promise<Sink | null> {
+  const picker = savePicker();
+  if (!picker) return null;
+  const handle = await picker.call(window, { suggestedName }); // AbortError if the user cancels
+  const w = await handle.createWritable();
+  const sink: Sink = {
+    size: 0,
+    async add(part) { await w.write(part); sink.size += part.length; },
+    async finish() { await w.close(); },
+    async abort() { await w.abort().catch(() => {}); },
+  };
+  return sink;
+}
+function blobSink(): Sink {
+  const out = new BlobBuilder();
+  return {
+    get size() { return out.size; },
+    async add(part) { out.add(part); },
+    async finish(name) { download(new Blob([out.done()], { type: "application/octet-stream" }), name); },
+    async abort() {},
+  };
+}
+
 fileBtn.addEventListener("click", async () => {
   if (!picked) return;
   if (!filePw.value) return fileStatus(t("needPassword"), false);
   const { file, encrypted } = picked;
+  // the save dialog must open while the click still counts as a user gesture, so before any KDF work
+  const suggested = encrypted
+    ? safeFileName(file.name.replace(/\.fkey$/i, "")) || "decrypted"
+    : `${safeFileName(file.name)}${FILE_EXTENSION}`;
+  let sink: Sink;
+  try {
+    sink = (file.size > DISK_THRESHOLD ? await diskSink(suggested) : null) ?? blobSink();
+  } catch (e) {
+    return fileStatus((e as Error).name === "AbortError" ? t("fileCancelled") : errText(e), false);
+  }
   fileBtn.disabled = true;
   fileStatus(encrypted ? t("deriveDec") : t("deriveEnc"), true);
   const progress = (done: number, total: number): void => {
     fileStatus(t(encrypted ? "decrypting" : "encrypting", { pct: total ? Math.min(100, Math.floor((done / total) * 100)) : 100 }), true);
   };
   try {
-    const out = new BlobBuilder();
     if (encrypted) {
       const opened = await openEncrypted(blobSource(file), filePw.value);
-      for await (const chunk of opened.chunks()) { out.add(chunk); progress(out.size, opened.size); }
-      download(new Blob([out.done()], { type: "application/octet-stream" }), opened.name);
+      for await (const chunk of opened.chunks()) { await sink.add(chunk); progress(sink.size, opened.size); }
+      await sink.finish(opened.name);
       fileStatus(t("fileDecDone", { name: opened.name, size: humanSize(opened.size) }), true);
     } else {
       for await (const piece of encryptStream(blobSource(file), file.name, filePw.value)) {
-        out.add(piece);
-        progress(out.size, file.size);
+        await sink.add(piece);
+        progress(sink.size, file.size);
       }
-      const name = `${safeFileName(file.name)}${FILE_EXTENSION}`;
-      download(new Blob([out.done()], { type: "application/octet-stream" }), name);
-      fileStatus(t("fileEncDone", { name, size: humanSize(out.size) }), true);
+      await sink.finish(suggested);
+      fileStatus(t("fileEncDone", { name: suggested, size: humanSize(sink.size) }), true);
     }
   } catch (e) {
+    await sink.abort();
     fileStatus(errText(e), false);
   } finally {
     fileBtn.disabled = false;
@@ -325,10 +394,13 @@ function step(name: "start" | "file" | "main"): void {
 const locale = (): string => (source === "tr" ? "tr" : "en");
 
 async function useSource(next: typeof source): Promise<void> {
+  // reset before the (possibly slow) list load, so a search typed meanwhile is kept
   source = next;
-  words = next === "custom" ? customWords : await builtinList(next);
   chosen.length = 0;
   ppSearch.value = "";
+  const list = next === "custom" ? customWords : await builtinList(next);
+  if (source !== next) return; // another switch won
+  words = list;
   ppLang.hidden = next === "custom";
   if (next !== "custom") ppLang.value = next;
   renderSource();

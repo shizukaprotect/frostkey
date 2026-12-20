@@ -89,7 +89,7 @@
 
     <section id="passphrase" class="panel" role="tabpanel" hidden>
       <h2 data-i18n="ppTitle">Passphrase generator</h2>
-      <p class="hint" data-i18n="ppHint">Random words are easier to remember than random characters. Each random word adds log₂(list size) bits; six words from the 2,127-word Turkish list give about 66 bits.</p>
+      <p class="hint" data-i18n="ppHint">Random words are easier to remember than random characters. Each random word adds log₂(list size) bits; seven words from the 2,127-word Turkish list give about 77 bits, as much as six words from the 7,776-word EFF list.</p>
 
       <div id="pp-start" class="ask">
         <h3 data-i18n="ppAsk">Do you have your own word file?</h3>
@@ -153,8 +153,8 @@ Frostkey</pre>
               <option value="">karelmagemi</option>
             </select>
           </label>
-          <label class="slider"><span data-i18n="words">Words</span> <b id="pp-count-v">6</b>
-            <input id="pp-count" type="range" min="3" max="12" value="6">
+          <label class="slider"><span data-i18n="words">Words</span> <b id="pp-count-v">7</b>
+            <input id="pp-count" type="range" min="3" max="12" value="7">
           </label>
         </div>
         <div class="checks">
@@ -215,9 +215,16 @@ Frostkey</pre>
 
     <section id="jwt" class="panel" role="tabpanel" hidden>
       <h2 data-i18n="jwtTitle">JWT inspector</h2>
-      <p class="hint" data-i18n="jwtHint">Decodes and audits a token. It does not verify the signature, so never trust what it shows.</p>
-      <textarea id="jwt-in" rows="4" spellcheck="false" placeholder="eyJhbGciOi…"></textarea>
+      <p class="hint" data-i18n="jwtHint">Decodes and audits a token. Until the signature is verified below, never trust what it shows.</p>
+      <textarea id="jwt-in" rows="4" spellcheck="false" placeholder="eyJhbGciOi…" aria-label="JWT" data-i18n-aria-label="jwtLabel"></textarea>
       <ul id="jwt-warn" class="notes warn"></ul>
+      <h3 data-i18n="jwtVerifyTitle">Verify the signature</h3>
+      <p class="hint" data-i18n="jwtVerifyHint">HS256/384/512: the secret. RS, PS, ES and EdDSA: the public key as PEM (BEGIN PUBLIC KEY) or JWK. Never paste a private key.</p>
+      <textarea id="jwt-key" rows="3" spellcheck="false" autocomplete="off" placeholder="-----BEGIN PUBLIC KEY----- / secret" aria-label="Secret or public key" data-i18n-aria-label="jwtKeyLabel"></textarea>
+      <div class="row">
+        <button id="jwt-verify" data-i18n="jwtVerify">Verify</button>
+        <p id="jwt-status" class="status" role="status"></p>
+      </div>
       <div class="cols">
         <div><h3>Header</h3><pre id="jwt-h" class="mono" translate="no"></pre></div>
         <div><h3>Payload</h3><pre id="jwt-p" class="mono" translate="no"></pre></div>
