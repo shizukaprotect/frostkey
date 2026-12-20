@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 :root {
   --bg: #0c0e13; --panel: #131620; --seam: #232838; --text: #e6ebf5; --dim: #8b94a8;
   --accent: #8b7bff; --ice: #9fd8ff; --teal: #40c9b4; --amber: #f0b45a; --red: #f0646e;
@@ -85,3 +86,5 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: none; }
 select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--seam); border-radius: 8px; padding: 9px 10px; font: 14px var(--mono); }
 select:focus { outline: none; border-color: var(--accent); }
 @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
+.top-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+button.small { padding: 5px 12px; font-size: 13px; }

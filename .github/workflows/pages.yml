@@ -43,7 +43,7 @@ jobs:
       - name: Collect the static site
         run: |
           mkdir -p _site/src
-          cp -r index.html dist _site/
+          cp -r index.html sw.js manifest.webmanifest icons dist _site/
           cp src/style.css _site/src/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

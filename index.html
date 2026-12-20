@@ -5,11 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- Nothing leaves the page except the opt-in breach check (5 hex chars of a SHA-1) to api.pwnedpasswords.com. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.pwnedpasswords.com; form-action 'none'; base-uri 'none'">
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.pwnedpasswords.com; form-action 'none'; base-uri 'none'">
   <meta name="referrer" content="no-referrer">
   <title>FrostKey — client-side crypto toolkit</title>
   <meta name="description" content="Password strength, password generator, hashing, AES-256-GCM text encryption and JWT inspection. Runs entirely in your browser.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230c0e13'/%3E%3Cpath d='M16 5v22M6.5 10.5l19 11M6.5 21.5l19-11' stroke='%239fd8ff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0c0e13">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="src/style.css">
 </head>
 <body>
@@ -18,10 +21,13 @@
       <svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0-10V10M-8.7-5L8.7 5M-8.7 5L8.7-5M-3-8L0-5L3-8M-3 8L0 5L3 8"/></svg>
       <div>
         <h1>FrostKey</h1>
-        <p>Client-side crypto toolkit · nothing leaves your browser</p>
+        <p>Client-side crypto toolkit · everything runs on your device</p>
       </div>
     </div>
-    <span class="badge" title="The Content-Security-Policy allows a single host: the opt-in breach check">local-first · CSP-locked</span>
+    <div class="top-actions">
+      <button id="install-btn" class="ghost small" hidden>Install app</button>
+      <span class="badge" title="The Content-Security-Policy allows a single host: the opt-in breach check">local-first · CSP-locked</span>
+    </div>
   </header>
 
   <nav class="tabs" role="tablist">

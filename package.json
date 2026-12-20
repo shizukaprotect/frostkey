@@ -7,7 +7,7 @@
   "license": "MIT",
   "scripts": {
     "build": "tsc",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --ignoreConfig --noEmit --allowJs --checkJs --lib ES2022,WebWorker --types \"\" --target ES2022 --module ES2022 sw.js",
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.ts",
     "start": "npm run build && python3 -m http.server 8000"
   },

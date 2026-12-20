@@ -288,3 +288,22 @@ ppFile.addEventListener("change", async () => {
   loadCustom(ppWords.value);
 });
 makePassphrase();
+
+// ---------- installable, offline app ----------
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  navigator.serviceWorker.register("./sw.js").catch(() => { /* the app still works online */ });
+}
+interface InstallPromptEvent extends Event { prompt(): Promise<void> }
+let installEvent: InstallPromptEvent | null = null;
+const installBtn = $<HTMLButtonElement>("install-btn");
+addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installEvent = e as InstallPromptEvent;
+  installBtn.hidden = false;
+});
+installBtn.addEventListener("click", async () => {
+  installBtn.hidden = true;
+  await installEvent?.prompt();
+  installEvent = null;
+});
+addEventListener("appinstalled", () => { installBtn.hidden = true; });
