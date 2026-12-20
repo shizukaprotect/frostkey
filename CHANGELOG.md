@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.4.0] — 2026-12-21
+
+### Changed
+- **Argon2id now comes from [`@noble/hashes`](https://github.com/paulmillr/noble-hashes)** (2.5.0,
+  pinned), a small, dependency-free and independently audited library, instead of FrostKey's own
+  implementation. Output is identical, so existing payloads and files decrypt as before.
+- The build copies the needed files into `dist/vendor/` with their licence: no CDN, still offline.
+- FrostKey's own Argon2/BLAKE2b moved to `test/reference/` and is used to cross-check noble.
+- Dependabot now also watches npm dependencies.
+
 ## [1.3.0] — 2026-12-20
 
 ### Added

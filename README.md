@@ -7,7 +7,7 @@
 [**Open the live app →**](https://shizukaprotect.github.io/frostkey/)
 
 [![test & deploy](https://github.com/shizukaprotect/frostkey/actions/workflows/pages.yml/badge.svg)](https://github.com/shizukaprotect/frostkey/actions/workflows/pages.yml)
-![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-8b7bff?style=flat-square)
+![Runtime dependencies](https://img.shields.io/badge/runtime%20dependency-%40noble%2Fhashes-8b7bff?style=flat-square)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square)
 ![License MIT](https://img.shields.io/badge/license-MIT-40c9b4?style=flat-square)
 
@@ -41,10 +41,13 @@ and it works without a connection.
   *Check breaches*, and it carries just the first 5 hex characters of the password's SHA-1;
   the comparison happens on your device and responses are padded. Nothing else can leave the page:
   no third-party scripts, fonts or analytics.
-- **No runtime dependencies.** The Web Crypto API plus a dependency-free TypeScript implementation
-  of BLAKE2b and Argon2 (`src/argon2.ts`), verified against the RFC 9106 test vectors.
-- **Key derivation: Argon2id** with the OWASP-recommended settings (19 MiB of memory, 2 passes,
-  1 lane), run in a Web Worker. The algorithm and its parameters are stored in every payload, and
+- **One runtime dependency:** [`@noble/hashes`](https://github.com/paulmillr/noble-hashes) for
+  Argon2id (small, dependency-free, independently audited library; version pinned). Everything else
+  is the browser's Web Crypto API. At build time the needed files are copied into `dist/vendor/` with
+  their licence, so the site loads nothing from a CDN and still works offline. Tests check noble
+  against the RFC 9106 vectors and against an independent implementation in `test/reference/`.
+- **Key derivation: Argon2id** (via `@noble/hashes`) with the OWASP-recommended settings
+  (19 MiB of memory, 2 passes, 1 lane), run in a Web Worker. The algorithm and its parameters are stored in every payload, and
   decryption refuses settings outside safe bounds, so a crafted file cannot exhaust memory or CPU.
 - **Text** (`FK2.` + base64): `kdf (9) ‖ salt (16) ‖ iv (12) ‖ AES-256-GCM ciphertext ‖ tag`,
   with the header authenticated as additional data.
@@ -62,9 +65,9 @@ and it works without a connection.
 
 ```sh
 git clone https://github.com/shizukaprotect/frostkey && cd frostkey
-npm install          # TypeScript only
+npm install          # @noble/hashes, TypeScript and Playwright
 npm start            # builds, then serves on http://localhost:8000
-npm test             # 37 unit tests, run straight from the .ts sources (Node.js >= 22.6)
+npm test             # 39 unit tests, run straight from the .ts sources (Node.js >= 22.6)
 npm run typecheck
 npx playwright install chromium && npm run test:e2e   # 10 browser tests
 ```
@@ -76,8 +79,8 @@ index.html              UI shell and CSP
 src/core.ts             text encryption, generator, strength, JWT, breach check (pure functions)
 src/files.ts            streaming file encryption (FKF2) and legacy FKF1
 src/kdf.ts              Argon2id / PBKDF2 key derivation and its header encoding
-src/argon2.ts           Argon2 (RFC 9106) and src/blake2b.ts BLAKE2b (RFC 7693)
 src/kdf-worker.ts       runs Argon2id in a Web Worker
+scripts/vendor.mjs      copies runtime dependencies into dist/vendor/ at build time
 src/passphrase.ts       passphrases and word-list parsing
 src/wordlists/          built-in English and Turkish lists
 src/i18n.ts             English and Turkish strings
@@ -86,6 +89,7 @@ sw.js                   service worker (offline cache)
 manifest.webmanifest    install metadata
 test/                   node:test unit suites
 test/e2e/               Playwright browser tests
+test/reference/         independent Argon2 + BLAKE2b used to cross-check @noble/hashes
 ```
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
