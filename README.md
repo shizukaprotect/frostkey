@@ -29,6 +29,8 @@
 
 The interface is available in **English and Turkish** (switch in the header).
 
+<img src="docs/turkish.png" width="260" alt="FrostKey in Turkish on a phone: a passphrase from the Turkish word list">
+
 FrostKey is also an **installable app**: open it once, press *Install app* (or *Add to Home Screen*)
 and it works without a connection.
 
