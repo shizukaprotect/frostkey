@@ -1,4 +1,7 @@
 [hidden] { display: none !important; }
+html.framecheck body { visibility: hidden; } /* revealed by dist/boot.js once it knows the page is not framed */
+.frame-notice { max-width: 520px; margin: 18vh auto 0; padding: 22px; text-align: center; background: var(--panel); border: 1px solid var(--seam); border-radius: var(--radius); }
+.frame-notice p { margin: 0 0 12px; }
 :root {
   --bg: #0c0e13; --panel: #131620; --seam: #232838; --text: #e6ebf5; --dim: #8b94a8;
   --accent: #8b7bff; --ice: #9fd8ff; --teal: #40c9b4; --amber: #f0b45a; --red: #f0646e;

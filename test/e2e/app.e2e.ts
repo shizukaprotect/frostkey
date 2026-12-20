@@ -22,6 +22,17 @@ let tmp = "";
 
 before(async () => {
   server = createServer(async (req, res) => {
+    if (req.url === "/__time") {
+      res.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" });
+      res.end(String(process.hrtime.bigint()));
+      return;
+    }
+    if (req.url === "/__framed.html") {
+      // an "attacker" page that frames FrostKey without letting it navigate the top window
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end('<!doctype html><title>evil</title><iframe id="f" src="/" sandbox="allow-scripts allow-same-origin" width="800" height="600"></iframe>');
+      return;
+    }
     const path = normalize(decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");
     const file = join(ROOT, path.endsWith("/") ? `${path}index.html` : path);
     try {
@@ -54,6 +65,7 @@ async function open(path = "", opts: Parameters<Browser["newContext"]>[0] = {}):
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   await page.goto(base + path);
+  if (!path.startsWith("__")) await page.waitForSelector("html[data-ready]");
   return { ctx, page, errors, external };
 }
 
@@ -187,6 +199,7 @@ test("Turkish interface: switch, translated output, remembered after reload", as
   assert.equal(await page.textContent("#pw-label"), "çok zayıf");
   assert.match((await page.textContent("#pw-notes")) ?? "", /en sık kullanılan/);
   await page.reload();
+  await page.waitForSelector("html[data-ready]");
   assert.equal(await page.textContent("[data-tab='passphrase']"), "Parola cümlesi");
   await page.click(".lang button[data-lang='en']");
   assert.equal(await page.textContent("[data-tab='passphrase']"), "Passphrase");
@@ -209,12 +222,38 @@ test("fits a phone screen without sideways scrolling", async () => {
   await ctx.close();
 });
 
+test("refuses to run inside a frame (clickjacking)", async () => {
+  const { ctx, page } = await open("__framed.html");
+  const frame = page.frameLocator("#f");
+  await frame.locator(".frame-notice").waitFor({ timeout: 10_000 });
+  assert.match((await frame.locator(".frame-notice p").textContent()) ?? "", /own tab/);
+  assert.equal(await frame.locator("#pw").count(), 0, "the app must not load inside a frame");
+  await ctx.close();
+});
+
+test("service worker serves fresh content when online (network first)", async () => {
+  const { ctx, page } = await open();
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.waitForSelector("html[data-ready]");
+  assert.ok(await page.evaluate(() => navigator.serviceWorker.controller !== null), "page should be controlled");
+  // the page's CSP blocks fetch(), so use navigations, which also go through the service worker
+  await page.goto(`${base}__time`);
+  const a = await page.textContent("body");
+  await page.goto(`${base}__time`);
+  const b = await page.textContent("body");
+  assert.ok(a && b);
+  assert.notEqual(a, b, "second visit must come from the network, not the cache");
+  await ctx.close();
+});
+
 test("works offline after the first visit", async () => {
   const { ctx, page } = await open();
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForTimeout(500);
   await ctx.setOffline(true);
   await page.reload();
+  await page.waitForSelector("html[data-ready]");
   await page.click("[data-tab='passphrase']");
   await page.click("#pp-no");
   await page.selectOption("#pp-lang", "tr");

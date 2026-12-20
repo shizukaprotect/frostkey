@@ -471,7 +471,8 @@ $("pp-copy").addEventListener("click", (e) => copy($("pp-out").textContent ?? ""
 
 // ---------- installable, offline app ----------
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-  navigator.serviceWorker.register("./sw.js").catch(() => { /* the app still works online */ });
+  // check for a new service worker on every load, so fixes to sw.js itself arrive promptly
+  navigator.serviceWorker.register("./sw.js").then((r) => r.update()).catch(() => { /* the app still works online */ });
 }
 interface InstallPromptEvent extends Event { prompt(): Promise<void> }
 let installEvent: InstallPromptEvent | null = null;

@@ -1,15 +1,18 @@
 // @ts-check
 /// <reference lib="webworker" />
 // FrostKey service worker: makes the app installable and fully usable offline.
-// Same-origin GET requests are answered from the cache at once and refreshed in the
-// background (stale-while-revalidate), so a new deploy reaches users on their next visit.
-// Cross-origin requests (the opt-in breach check) are never cached or touched.
+// Network first: when online, every same-origin GET goes to the network (so a security fix is
+// live on the very next load) and the cache is refreshed; offline, or if the network takes more
+// than 4 seconds, the cached copy is served. Cross-origin requests (the opt-in breach check) are
+// never cached or touched.
 
-const CACHE = "frostkey-v1.4.0";
+const CACHE = "frostkey-v1.5.0";
+const NETWORK_TIMEOUT_MS = 4000;
 const SHELL = [
   "./",
   "index.html",
   "src/style.css",
+  "dist/boot.js",
   "dist/app.js",
   "dist/core.js",
   "dist/passphrase.js",
@@ -48,13 +51,22 @@ sw.addEventListener("fetch", (event) => {
   if (req.method !== "GET" || new URL(req.url).origin !== sw.location.origin) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const cached = await cache.match(req, { ignoreSearch: req.mode === "navigate" })
-      ?? (req.mode === "navigate" ? await cache.match("index.html") : undefined);
-    const fresh = fetch(req).then((res) => {
-      if (res.ok && res.type === "basic") cache.put(req, res.clone());
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), NETWORK_TIMEOUT_MS);
+    try {
+      // a navigation Request cannot be re-created with an init object, so rebuild it from its URL
+      const net = req.mode === "navigate"
+        ? new Request(req.url, { signal: ctrl.signal, credentials: "same-origin", redirect: "follow" })
+        : new Request(req, { signal: ctrl.signal });
+      const res = await fetch(net);
+      if (res.ok && res.type === "basic") await cache.put(req, res.clone());
       return res;
-    }).catch(() => undefined);
-    if (cached) { event.waitUntil(fresh); return cached; }
-    return (await fresh) ?? new Response("Offline", { status: 503, statusText: "Offline" });
+    } catch {
+      const cached = await cache.match(req, { ignoreSearch: req.mode === "navigate" })
+        ?? (req.mode === "navigate" ? await cache.match("index.html") : undefined);
+      return cached ?? new Response("Offline", { status: 503, statusText: "Offline" });
+    } finally {
+      clearTimeout(timer);
+    }
   })());
 });
