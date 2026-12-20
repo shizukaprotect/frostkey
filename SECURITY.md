@@ -12,7 +12,7 @@ Please do **not** open a public issue for security problems.
 
 Report privately through the **Security** tab of this repository: **Report a vulnerability**. Include:
 
-- what you found and which tool it affects (Strength, Generator, Hash, Encrypt, JWT)
+- what you found and which tool it affects (Strength, Generator, Passphrase, Hash, Encrypt, JWT)
 - steps or a payload to reproduce it
 - the browser and version you used
 
@@ -20,6 +20,6 @@ You should get a first reply within a few days.
 
 ## Scope
 
-In scope: flaws in the crypto code (`src/core.js`), weak randomness, CSP bypasses, anything that could leak data out of the page.
+In scope: flaws in the crypto code (`src/core.ts`, `src/passphrase.ts`), weak randomness, the `.fkey` and `FK1.` formats, the breach check sending more than the 5-character hash prefix, CSP bypasses, the service worker caching something it should not, and anything that could leak data out of the page.
 
 Out of scope: the strength meter giving an estimate you disagree with (it is an estimate by design), and issues that need a compromised browser or device.
