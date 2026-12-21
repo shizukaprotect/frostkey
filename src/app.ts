@@ -1,7 +1,7 @@
 import {
   analyzePassword, generatePassword, digest, HASHES, encryptText, decryptText, decodeJwt, verifyJwt,
   safeFileName, FILE_EXTENSION,
-  pwnedCount, crackTimeParts, type Dictionary,
+  pwnedCount, crackTimeParts, personalDictionary, type Dictionary,
   type CharsetName,
 } from "./core.ts";
 import { generatePassphrase, parseWordlist, MIN_WORDS_IN_LIST } from "./passphrase.ts";
@@ -68,7 +68,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "hidden") return;
   idleTimer = setTimeout(() => {
     let cleared = false;
-    for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=password], #jwt-key")) {
+    for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=password], #jwt-key, #pw-personal")) {
       if (el.value) { el.value = ""; el.dispatchEvent(new Event("input")); cleared = true; }
     }
     if (cleared) $("enc-status").textContent = t("pwCleared", { min: IDLE_MINUTES });
@@ -131,7 +131,8 @@ function loadStrengthDicts(): void {
 function renderStrength(): void {
   const value = pw.value;
   if (value) loadStrengthDicts();
-  const r = analyzePassword(value, strengthDicts);
+  const personal = $<HTMLInputElement>("pw-personal").value.trim();
+  const r = analyzePassword(value, personal ? [personalDictionary(personal), ...strengthDicts] : strengthDicts);
   const bar = $("meter-bar");
   bar.style.width = value ? `${Math.max(6, Math.min(100, r.entropy / 1.2))}%` : "0";
   bar.style.background = COLORS[r.score];
@@ -141,6 +142,7 @@ function renderStrength(): void {
   $("pw-notes").replaceChildren(...r.codes.map((c) => li(t(`note.${c}`))));
 }
 pw.addEventListener("input", renderStrength);
+$("pw-personal").addEventListener("input", renderStrength);
 $("pw-toggle").addEventListener("click", () => {
   const hidden = pw.type === "password";
   pw.type = hidden ? "text" : "password";

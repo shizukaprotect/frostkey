@@ -84,6 +84,19 @@ test("loads without errors and makes no outside requests", async () => {
   await ctx.close();
 });
 
+test("personal facts make the meter flag a password built from them", async () => {
+  const { ctx, page, errors } = await open();
+  await page.fill("#pw", "Shizuka2003!");
+  await page.waitForFunction(() => document.getElementById("pw-label")?.textContent === "weak");
+  await page.fill("#pw-personal", "Shizuka, 2003, İstanbul");
+  await page.waitForFunction(() => document.getElementById("pw-label")?.textContent === "very weak");
+  assert.match((await page.textContent("#pw-notes"))!, /personal information/);
+  await page.fill("#pw-personal", "");
+  await page.waitForFunction(() => document.getElementById("pw-label")?.textContent !== "very weak");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("breach check sends only a 5-character prefix, and only on click", async () => {
   // WebKit does not let the test intercept requests from a page a service worker controls,
   // so the worker is blocked here: the mock must answer, never the real API

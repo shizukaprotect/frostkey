@@ -3,8 +3,9 @@
 // words, years, sequences, repeats, separators) and their costs in bits are added up. The cheapest
 // split wins (dynamic programming over the password). Pure functions, no network, no dependency.
 
-export interface Dictionary { name: string; words: ReadonlySet<string> }
-export type TokenKind = "dictionary" | "word" | "year" | "digits" | "sequence" | "repeat" | "separator" | "char";
+/** `personal`: facts about the user (name, birth year…); these match digits too and cost almost nothing. */
+export interface Dictionary { name: string; words: ReadonlySet<string>; personal?: boolean }
+export type TokenKind = "personal" | "dictionary" | "word" | "year" | "digits" | "sequence" | "repeat" | "separator" | "char";
 export interface Token { kind: TokenKind; text: string; bits: number; word?: string }
 export interface Estimate { bits: number; tokens: Token[] }
 
@@ -97,12 +98,22 @@ export function estimate(password: string, dictionaries: readonly Dictionary[] =
       if (/^[0-9]+$/.test(s)) offer(start, { kind: "digits", text: s, bits: s.length * Math.log2(10) * (s.length <= 2 ? 1 : 0.9) });
       if (sequenceLen(s)) offer(start, { kind: "sequence", text: s, bits: Math.log2(26) + Math.log2(s.length) + 1 });
       if (s.length >= 3 && [...s].every((c) => c === s[0])) offer(start, { kind: "repeat", text: s, bits: charBits(s[0]!) + Math.log2(s.length) });
+      for (const d of dictionaries) {
+        // a targeted attacker tries what they know about you first, in any capitalisation
+        if (d.personal && s.length >= 2 && d.words.has(s.toLowerCase())) {
+          offer(start, { kind: "personal", text: s, word: s.toLowerCase(), bits: Math.log2(Math.max(2, d.words.size)) + capBits(s) });
+        }
+        if (d.personal && s.length >= 3) {
+          const u = unleet(s);
+          if (u.subs && d.words.has(u.plain)) offer(start, { kind: "personal", text: s, word: u.plain, bits: Math.log2(Math.max(2, d.words.size)) + capBits(s) + u.subs });
+        }
+      }
       if (s.length >= 3) {
         const { plain, subs } = unleet(s);
         if (/^\p{L}+$/u.test(plain)) {
           const cap = capBits(s);
           for (const d of dictionaries) {
-            if (d.words.has(plain)) {
+            if (!d.personal && d.words.has(plain)) {
               offer(start, { kind: "dictionary", text: s, word: plain, bits: Math.log2(d.words.size) + cap + subs });
             }
           }

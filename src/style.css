@@ -124,3 +124,4 @@ input[type=search]:focus { border-color: var(--accent); }
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; } /* they get the accent ring */
 select:focus { box-shadow: 0 0 0 3px #8b7bff22; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+#pw-personal { width: 100%; margin-top: 10px; font-size: 13px; }

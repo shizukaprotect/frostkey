@@ -224,7 +224,7 @@ const COMMON = new Set([
 ]);
 const COMMON_DICT: Dictionary = { name: "common", words: COMMON };
 
-export type NoteCode = "common" | "repeat" | "sequence" | "year" | "short" | "mix" | "words" | "pattern";
+export type NoteCode = "common" | "repeat" | "sequence" | "year" | "short" | "mix" | "words" | "pattern" | "personal";
 
 export interface StrengthReport {
   entropy: number;
@@ -235,6 +235,12 @@ export interface StrengthReport {
   notes: string[];
   /** language-neutral codes for the same advice, for translated UIs */
   codes: NoteCode[];
+}
+
+/** Words from what the user said about themselves (name, birth year, pet, city…). */
+export function personalDictionary(text: string): Dictionary {
+  const words = new Set(text.toLowerCase().split(/[\s,;/]+/u).filter((w) => w.length >= 2));
+  return { name: "personal", words, personal: true };
 }
 
 /**
@@ -271,12 +277,13 @@ export function analyzePassword(pw: string, dictionaries: readonly Dictionary[] 
   if (/^(19|20)\d{2}$/.test(pw.slice(-4))) { entropy -= 6; note("year", "Years at the end are easy to guess."); }
   const est = estimate(pw, [COMMON_DICT, ...dictionaries]);
   const kinds = new Set(est.tokens.map((t) => t.kind));
-  const words = est.tokens.filter((t) => t.kind === "dictionary" || t.kind === "word").length;
+  const words = est.tokens.filter((t) => t.kind === "dictionary" || t.kind === "word" || t.kind === "personal").length;
   if (est.bits < entropy) {
     entropy = est.bits;
     if (kinds.has("year") && !codes.includes("year")) note("year", "Years at the end are easy to guess.");
     if (kinds.has("sequence") && !codes.includes("sequence")) note("sequence", "Avoid sequences like 1234 or qwerty.");
     if (kinds.has("repeat") && !codes.includes("repeat")) note("repeat", "Avoid repeating the same character.");
+    if (kinds.has("personal")) note("personal", "It contains your personal information: a targeted attacker tries that first.");
     if (words && !codes.includes("common")) note("words", "It is built from words or names: cracking tools try those first.");
     if (words && est.tokens.length >= 3 && (kinds.has("year") || kinds.has("digits") || kinds.has("separator"))) {
       note("pattern", "Word + separator + number patterns are among the first that cracking tools try.");

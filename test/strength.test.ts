@@ -45,3 +45,15 @@ test("dictionary words count as words, l33t and capitals barely help", () => {
 test("without word lists the estimate still catches names and years", () => {
   assert.ok(analyzePassword("Shizuka-Protect-2026!").score <= 2);
 });
+
+test("personal facts the user gives make a password built from them weak", async () => {
+  const { personalDictionary } = await import("../src/core.ts");
+  const me = personalDictionary("Shizuka, Pamuk 1998 Kadıköy");
+  assert.ok(a("Pamuk1998!").score <= 2);
+  const r = analyzePassword("Pamuk1998!", [me, ...dicts]);
+  assert.equal(r.score, 0, `${r.label} ${r.entropy}`);
+  assert.ok(r.codes.includes("personal"));
+  assert.ok(analyzePassword("kadıköy-P4muk", [me, ...dicts]).codes.includes("personal"), "l33t and case are seen through");
+  // unrelated passwords are not affected
+  assert.equal(analyzePassword("xK9#mQ2$vL7!pR4@", [me, ...dicts]).score, a("xK9#mQ2$vL7!pR4@").score);
+});
