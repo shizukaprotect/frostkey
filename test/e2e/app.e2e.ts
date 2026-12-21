@@ -100,8 +100,15 @@ test("breach check sends only a 5-character prefix, and only on click", async ()
   await page.fill("#pw", "password");
   await page.waitForTimeout(300);
   assert.deepEqual(hits, []);
+  const seen: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("pwnedpasswords")) seen.push(`${r.method()} ${r.url()}`); });
+  page.on("requestfailed", (r) => { if (r.url().includes("pwnedpasswords")) seen.push(`FAILED ${r.method()} ${r.failure()?.errorText}`); });
   await page.click("#pwned-btn");
-  await page.waitForFunction(() => document.getElementById("pwned-out")?.textContent?.includes("42"));
+  try {
+    await page.waitForFunction(() => document.getElementById("pwned-out")?.textContent?.includes("42"), null, { timeout: 15_000 });
+  } catch {
+    throw new Error(`no result; status "${await page.textContent("#pwned-out")}"; mock saw ${JSON.stringify(hits)}; requests ${JSON.stringify(seen)}; errors ${JSON.stringify(errors)}`);
+  }
   assert.deepEqual(hits, ["https://api.pwnedpasswords.com/range/5BAA6"]);
   assert.deepEqual(errors, []);
   await ctx.close();
