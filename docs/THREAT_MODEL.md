@@ -18,11 +18,13 @@ privately (see [SECURITY.md](../SECURITY.md)).
 |---|---|---|
 | Someone holding a ciphertext or `.fkey`/`.age` file | Unlimited offline guessing | Argon2id (19 MiB, 2 passes) or scrypt (2¹⁸) makes each guess expensive; the strength meter warns about guessable passwords |
 | Someone who can modify a ciphertext | Flip bits, swap, drop or reorder chunks, change the header | AES-GCM / ChaCha20-Poly1305 per chunk, header as additional data, chunk index and last-chunk flag in the nonce (STREAM) |
-| A crafted input file | Ask for absurd KDF parameters, huge sizes, malformed headers | Parameters are bounded on decryption (`src/kdf.ts` `LIMITS`, age work factor ≤ 2²⁰); headers parsed strictly |
+| A crafted input file | Ask for absurd KDF parameters, huge sizes, malformed headers | Parameters are bounded on decryption (`src/kdf.ts` `LIMITS`, age work factor ≤ 2²⁰), and settings far above FrostKey's own need a confirmation first (`checkCost`); headers parsed strictly |
 | A malicious web page | Frame FrostKey to trick clicks (clickjacking) | The app refuses to start inside a frame (`src/boot.ts`) |
 | A network attacker | Read or change traffic | HTTPS (GitHub Pages); the CSP allows no other origin except the breach-check API |
 | The breach-check API | Learn which password you checked | k-anonymity: it sees 5 of 40 hex characters and answers with hundreds of candidates, padded |
-| A forged or confused JWT | `alg: none`, HS256 signed with a public key | Both refused (`verifyJwt` in `src/core.ts`) |
+| A forged or confused JWT | `alg: none`, HS256 signed with a public key, unknown `crit` extensions | All refused (`verifyJwt` in `src/core.ts`) |
+| Injected markup or script | Reach an HTML or script sink with attacker text | The CSP requires Trusted Types; the one policy (`src/trusted.ts`) accepts only translation strings and same-origin script URLs |
+| A compromised build dependency or Action | Run code in CI and change the published site | Actions pinned to commit SHAs, installs with `--ignore-scripts`, lockfile changes go through a pull request |
 
 ## Assumptions and limits (out of scope)
 
@@ -47,7 +49,7 @@ privately (see [SECURITY.md](../SECURITY.md)).
 | Randomness | `src/core.ts` (`generatePassword`), `src/passphrase.ts` | Rejection sampling, no modulo bias |
 | JWT | `src/core.ts` (`verifyJwt`) | Algorithm confusion, key parsing (PEM, PKCS#1, certificates, JWKS) |
 | Service worker | `sw.js` | What is cached, streamed downloads, cross-origin requests left alone |
-| Page boot | `src/boot.ts`, `index.html` (CSP) | Frame check, CSP directives |
+| Page boot | `src/boot.ts`, `index.html` (CSP), `src/trusted.ts` | Frame check, CSP directives, Trusted Types policy |
 
 Test vectors and fixtures: RFC 9106 (Argon2), files made by the age CLI and openssl in
 `test/fixtures/`, cross-checks against an independent Argon2 in `test/reference/`.
