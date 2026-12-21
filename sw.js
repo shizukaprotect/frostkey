@@ -102,24 +102,28 @@ sw.addEventListener("fetch", (event) => {
     event.respondWith(entry ? streamDownload(entry) : new Response("Not found", { status: 404 }));
     return;
   }
-  event.respondWith((async () => {
-    const cache = await caches.open(CACHE);
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), NETWORK_TIMEOUT_MS);
-    try {
-      // a navigation Request cannot be re-created with an init object, so rebuild it from its URL
-      const net = req.mode === "navigate"
-        ? new Request(req.url, { signal: ctrl.signal, credentials: "same-origin", redirect: "follow" })
-        : new Request(req, { signal: ctrl.signal });
-      const res = await fetch(net);
-      if (res.ok && res.type === "basic") await cache.put(req, res.clone());
-      return res;
-    } catch {
-      const cached = await cache.match(req, { ignoreSearch: req.mode === "navigate" })
-        ?? (req.mode === "navigate" ? await cache.match("index.html") : undefined);
-      return cached ?? new Response("Offline", { status: 503, statusText: "Offline" });
-    } finally {
-      clearTimeout(timer);
-    }
-  })());
+  event.respondWith(networkFirst(req).catch(() => fetch(req)));
 });
+
+/** @param {Request} req */
+async function networkFirst(req) {
+  const cache = await caches.open(CACHE);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), NETWORK_TIMEOUT_MS);
+  try {
+    // a navigation Request cannot be re-created with an init object, so rebuild it from its URL
+    const net = req.mode === "navigate"
+      ? new Request(req.url, { signal: ctrl.signal, credentials: "same-origin", redirect: "follow" })
+      : new Request(req, { signal: ctrl.signal });
+    const res = await fetch(net);
+    // a failed cache write (quota, worker being replaced) must not fail the response
+    if (res.ok && res.type === "basic") await cache.put(req, res.clone()).catch(() => {});
+    return res;
+  } catch {
+    const cached = await cache.match(req, { ignoreSearch: req.mode === "navigate" })
+      ?? (req.mode === "navigate" ? await cache.match("index.html") : undefined);
+    return cached ?? new Response("Offline", { status: 503, statusText: "Offline" });
+  } finally {
+    clearTimeout(timer);
+  }
+}
