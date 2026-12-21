@@ -85,7 +85,9 @@ test("loads without errors and makes no outside requests", async () => {
 });
 
 test("breach check sends only a 5-character prefix, and only on click", async () => {
-  const { ctx, page, errors } = await open();
+  // WebKit does not let the test intercept requests from a page a service worker controls,
+  // so the worker is blocked here: the mock must answer, never the real API
+  const { ctx, page, errors } = await open("", { serviceWorkers: "block" });
   const hits: string[] = [];
   await ctx.route("https://api.pwnedpasswords.com/**", async (route) => {
     // the Add-Padding header makes the browser send a CORS preflight first; some engines let the
