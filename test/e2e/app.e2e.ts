@@ -33,7 +33,7 @@ before(async () => {
     if (req.url === "/__framed.html") {
       // an "attacker" page that frames FrostKey without letting it navigate the top window
       res.writeHead(200, { "content-type": "text/html" });
-      res.end('<!doctype html><title>evil</title><iframe id="f" src="/" sandbox="allow-scripts allow-same-origin" width="800" height="600"></iframe>');
+      res.end(`<!doctype html><title>evil</title><iframe id="f" src="${base}" sandbox="allow-scripts allow-same-origin" width="800" height="600"></iframe>`);
       return;
     }
     const path = normalize(decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");
@@ -501,17 +501,27 @@ test("axe-core finds no WCAG A/AA violations", { skip: !axePath && "axe-core is 
 });
 
 test("refuses to run inside a frame (clickjacking)", async () => {
-  const { ctx, page, errors } = await open("__framed.html");
+  // the "attacker" is another origin (127.0.0.1) framing FrostKey (localhost)
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(base.replace("localhost", "127.0.0.1") + "__framed.html");
   const frame = page.frameLocator("#f");
-  try {
-    await frame.locator(".frame-notice").waitFor({ timeout: 10_000 });
-  } catch (e) {
-    // say what the frame holds instead, so a failure in another engine is readable from CI
-    const inner = await page.frames().find((f) => f !== page.mainFrame())?.evaluate(() => `${document.documentElement.className}|${document.body?.innerHTML.slice(0, 200)}`).catch((x) => String(x));
-    throw new Error(`frame notice not visible; page url ${page.url()}; frame: ${inner}; errors: ${errors.join(" / ")}; ${String(e).split("\n")[0]}`);
+  const outcome = await Promise.race([
+    frame.locator(".frame-notice").waitFor({ timeout: 10_000 }).then(() => "notice"),
+    page.waitForURL(base, { timeout: 10_000 }).then(() => "busted"),
+  ]).catch((e) => `neither: ${String(e).split("\n")[0]}; url ${page.url()}; errors ${errors.join(" / ")}`);
+  if (outcome === "notice") {
+    // the usual result: the sandbox stops the frame from taking over the window
+    assert.match((await frame.locator(".frame-notice p").textContent()) ?? "", /own tab/);
+    assert.equal(await frame.locator("#pw").count(), 0, "the app must not load inside a frame");
+  } else {
+    // some engines let the frame replace the attacker's page: then FrostKey runs on its own
+    assert.equal(outcome, "busted");
+    await page.waitForSelector("html[data-ready]");
+    assert.equal(await page.evaluate(() => window.top === window.self), true);
   }
-  assert.match((await frame.locator(".frame-notice p").textContent()) ?? "", /own tab/);
-  assert.equal(await frame.locator("#pw").count(), 0, "the app must not load inside a frame");
   await ctx.close();
 });
 
