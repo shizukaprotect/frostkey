@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.7.0] — 2026-12-21
+
+### Changed
+- **Smarter strength meter.** The estimate now splits a password into the pieces cracking tools
+  guess first: common passwords (English and Turkish), EFF and Turkish dictionary words, names and
+  other pronounceable words, years, sequences, repeats and reused separators, and takes the
+  cheapest split. `Shizuka-Protect-2026!` drops from "very strong, 128 bits" to "fair, 1.4 years",
+  with notes on the words, the year and the pattern. Random passwords and the passphrases the app
+  generates still rate strong.
+
 ## [1.6.0] — 2026-12-21
 
 ### Added

@@ -2,6 +2,8 @@
 // Works unchanged in modern browsers and in Node.js >= 22 (globalThis.crypto).
 
 import { deriveAesKey, encodeKdf, decodeKdf, DEFAULT_KDF, KDF_BYTES, type Kdf } from "./kdf.ts";
+import { estimate, type Dictionary } from "./strength.ts";
+export type { Dictionary } from "./strength.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -214,9 +216,15 @@ export function generatePassword(length = 20, sets: readonly CharsetName[] = ["l
 const COMMON = new Set([
   "password", "123456", "12345678", "123456789", "qwerty", "abc123", "111111", "letmein",
   "iloveyou", "admin", "welcome", "monkey", "dragon", "football", "sifre", "parola", "123123",
+  "12345", "1234567", "1234567890", "000000", "qwerty123", "1q2w3e4r", "password1", "passw0rd",
+  "sunshine", "princess", "baseball", "shadow", "master", "superman", "trustno1", "hello",
+  "freedom", "whatever", "charlie", "michael", "starwars", "qazwsx", "login", "121212", "654321",
+  "666666", "987654321", "asdasd", "qweqwe", "asd123", "qwe123", "sifre123", "parola123",
+  "galatasaray", "fenerbahce", "besiktas", "trabzonspor", "istanbul", "ankara", "askim", "seni",
 ]);
+const COMMON_DICT: Dictionary = { name: "common", words: COMMON };
 
-export type NoteCode = "common" | "repeat" | "sequence" | "year" | "short" | "mix";
+export type NoteCode = "common" | "repeat" | "sequence" | "year" | "short" | "mix" | "words" | "pattern";
 
 export interface StrengthReport {
   entropy: number;
@@ -229,7 +237,12 @@ export interface StrengthReport {
   codes: NoteCode[];
 }
 
-export function analyzePassword(pw: string): StrengthReport {
+/**
+ * Strength estimate in bits: the lower of a character-set estimate and a pattern estimate
+ * (strength.ts) that knows dictionary words, names, years, sequences and separators.
+ * Pass the built-in word lists as `dictionaries` once they are loaded.
+ */
+export function analyzePassword(pw: string, dictionaries: readonly Dictionary[] = []): StrengthReport {
   const notes: string[] = [];
   const codes: NoteCode[] = [];
   const note = (code: NoteCode, text: string): void => { codes.push(code); notes.push(text); };
@@ -256,6 +269,19 @@ export function analyzePassword(pw: string): StrengthReport {
     entropy -= 10; note("sequence", "Avoid sequences like 1234 or qwerty.");
   }
   if (/^(19|20)\d{2}$/.test(pw.slice(-4))) { entropy -= 6; note("year", "Years at the end are easy to guess."); }
+  const est = estimate(pw, [COMMON_DICT, ...dictionaries]);
+  const kinds = new Set(est.tokens.map((t) => t.kind));
+  const words = est.tokens.filter((t) => t.kind === "dictionary" || t.kind === "word").length;
+  if (est.bits < entropy) {
+    entropy = est.bits;
+    if (kinds.has("year") && !codes.includes("year")) note("year", "Years at the end are easy to guess.");
+    if (kinds.has("sequence") && !codes.includes("sequence")) note("sequence", "Avoid sequences like 1234 or qwerty.");
+    if (kinds.has("repeat") && !codes.includes("repeat")) note("repeat", "Avoid repeating the same character.");
+    if (words && !codes.includes("common")) note("words", "It is built from words or names: cracking tools try those first.");
+    if (words && est.tokens.length >= 3 && (kinds.has("year") || kinds.has("digits") || kinds.has("separator"))) {
+      note("pattern", "Word + separator + number patterns are among the first that cracking tools try.");
+    }
+  }
   if (pw.length < 12) note("short", "Use at least 12 characters.");
   if (pool <= 36) note("mix", "Mix upper case, digits and symbols.");
   entropy = Math.max(0, Math.round(entropy * 10) / 10);

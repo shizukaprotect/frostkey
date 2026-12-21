@@ -1,6 +1,6 @@
 {
   "name": "frostkey",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Client-side crypto toolkit: password strength, generator, hashing, AES-256-GCM text encryption and JWT inspection.",
   "type": "module",
   "private": true,

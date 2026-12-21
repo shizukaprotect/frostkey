@@ -30,7 +30,7 @@
 
 | Tab | What it does | How |
 |---|---|---|
-| **Strength** | Rates a password, estimates offline crack time, optional breach check | Character-pool entropy with penalties for common passwords, repeats, sequences and years; 10¹⁰ guesses/s. Breach check: [Have I Been Pwned](https://haveibeenpwned.com/Passwords) with k-anonymity |
+| **Strength** | Rates a password, estimates offline crack time, optional breach check | Pattern-based estimate (like zxcvbn): splits the password into the pieces cracking tools guess first (common passwords, dictionary words, names, years, sequences, separators) at 10¹⁰ guesses/s. Breach check: [Have I Been Pwned](https://haveibeenpwned.com/Passwords) with k-anonymity |
 | **Generator** | Random passwords, 8–64 characters | `crypto.getRandomValues` with rejection sampling (no modulo bias) |
 | **Passphrase** | Memorable passphrases like `kar-elma-gemi-yıldız` | About 77 bits by default: 6 words from the [EFF Large Wordlist](https://www.eff.org/dice) (7,772 words) or 7 from the 2,113-word Turkish list, or **your own `.txt` word file**. Pick words yourself; they are not counted as random |
 | **Hash** | SHA-1 / 256 / 384 / 512 of text or a file | `crypto.subtle.digest` |
@@ -40,7 +40,7 @@
 ## Screenshots
 
 <p align="center">
-  <img src="docs/strength.png" width="760" alt="Strength tab: a 128-bit password rated very strong, with the breach check below">
+  <img src="docs/strength.png" width="760" alt="Strength tab: Shizuka-Protect-2026! rated fair, 1.4 years, built from a name, a word and a year">
 </p>
 
 <table>
@@ -88,7 +88,7 @@ After that it works without a connection.
 - **Secrets are dropped in the background.** After 5 minutes in a hidden tab, password and key
   fields are emptied. JavaScript cannot wipe memory itself, and a browser extension with access to
   the page can read anything on it: use a browser profile without extensions for sensitive work.
-- **Limits.** The strength meter is an estimate. Send an encrypted payload and its password over
+- **Limits.** The strength meter is an estimate: it cannot know personal facts (your pet, your street) that a targeted attacker would try. Send an encrypted payload and its password over
   different channels. FrostKey has not had an independent security audit; see
   [SECURITY.md](SECURITY.md) to report a problem.
 
@@ -128,7 +128,7 @@ from any static server and offline.
 git clone https://github.com/shizukaprotect/frostkey && cd frostkey
 npm ci               # dependencies (Node.js >= 24.12)
 npm start            # builds, then serves on http://localhost:8000
-npm test             # 62 unit tests, straight from the .ts sources
+npm test             # 67 unit tests, straight from the .ts sources
 npm run typecheck
 npx playwright install chromium && npm run test:e2e   # 20 browser tests (BROWSER=firefox|webkit for the others)
 ```
@@ -141,6 +141,7 @@ index.html              UI shell and CSP
 src/boot.ts             frame check, then loads the app
 src/app.ts              DOM wiring
 src/core.ts             text encryption, generator, strength, JWT, breach check
+src/strength.ts         pattern-based strength estimate
 src/files.ts            streaming file encryption (FKF2) and legacy FKF1
 src/age.ts              age v1 files (passphrase recipients)
 src/kdf.ts              Argon2id / scrypt / PBKDF2 key derivation

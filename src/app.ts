@@ -1,7 +1,7 @@
 import {
   analyzePassword, generatePassword, digest, HASHES, encryptText, decryptText, decodeJwt, verifyJwt,
   safeFileName, FILE_EXTENSION,
-  pwnedCount, crackTimeParts,
+  pwnedCount, crackTimeParts, type Dictionary,
   type CharsetName,
 } from "./core.ts";
 import { generatePassphrase, parseWordlist, MIN_WORDS_IN_LIST } from "./passphrase.ts";
@@ -117,9 +117,21 @@ async function copy(text: string, button?: HTMLElement): Promise<void> {
 // ---------- strength ----------
 const COLORS = ["var(--red)", "var(--red)", "var(--amber)", "var(--teal)", "var(--ice)"] as const;
 const pw = $<HTMLInputElement>("pw");
+// The word lists make the estimate smarter (dictionary words); they load on first use.
+let strengthDicts: Dictionary[] = [];
+let dictsRequested = false;
+function loadStrengthDicts(): void {
+  if (dictsRequested) return;
+  dictsRequested = true;
+  Promise.all([import("./wordlists/en.ts"), import("./wordlists/tr.ts")]).then(([en, tr]) => {
+    strengthDicts = [{ name: "en", words: new Set(en.default) }, { name: "tr", words: new Set(tr.default) }];
+    renderStrength();
+  }).catch(() => { /* the estimate still works without them */ });
+}
 function renderStrength(): void {
   const value = pw.value;
-  const r = analyzePassword(value);
+  if (value) loadStrengthDicts();
+  const r = analyzePassword(value, strengthDicts);
   const bar = $("meter-bar");
   bar.style.width = value ? `${Math.max(6, Math.min(100, r.entropy / 1.2))}%` : "0";
   bar.style.background = COLORS[r.score];

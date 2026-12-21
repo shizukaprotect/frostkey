@@ -80,7 +80,7 @@ test("generated passwords honour length and include every set", () => {
 test("strength analysis ranks passwords sensibly", () => {
   assert.equal(analyzePassword("password").score, 0);
   assert.equal(analyzePassword("aaaa1234").score, 0);
-  assert.ok(analyzePassword("Tr0ub4dor&3").score >= 2);
+  assert.ok(analyzePassword("Tr0ub4dor&3").score <= 1); // xkcd 936: about 28 bits
   assert.equal(analyzePassword(generatePassword(24)).score, 4);
   assert.equal(analyzePassword("").label, "empty");
 });
