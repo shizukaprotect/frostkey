@@ -11,7 +11,7 @@
 
 ### [Open the live app →](https://shizukaprotect.github.io/frostkey/)
 
-[Tools](#tools) · [Screenshots](#screenshots) · [Security model](#security-model) · [Verify what you run](#verify-what-you-run) · [Run locally](#run-locally) · [Changelog](CHANGELOG.md)
+[Tools](#tools) · [Screenshots](#screenshots) · [Security model](#security-model) · [Verify what you run](#verify-what-you-run) · [Run locally](#run-locally) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -30,7 +30,7 @@
 
 | Tab | What it does | How |
 |---|---|---|
-| **Strength** | Rates a password, estimates offline crack time, optional breach check | Pattern-based estimate (like zxcvbn): splits the password into the pieces cracking tools guess first (common passwords, dictionary words, names, years, sequences, separators) at 10¹⁰ guesses/s. Breach check: [Have I Been Pwned](https://haveibeenpwned.com/Passwords) with k-anonymity |
+| **Strength** | Rates a password, estimates offline crack time, optional breach check | Pattern-based estimate (like zxcvbn): splits the password into the pieces cracking tools guess first (common passwords, dictionary words, names, years, sequences, separators) at 10¹⁰ guesses/s. Optionally knows your own name, birth year or pet, as a targeted attacker would. Breach check: [Have I Been Pwned](https://haveibeenpwned.com/Passwords) with k-anonymity |
 | **Generator** | Random passwords, 8–64 characters | `crypto.getRandomValues` with rejection sampling (no modulo bias) |
 | **Passphrase** | Memorable passphrases like `kar-elma-gemi-yıldız` | About 77 bits by default: 6 words from the [EFF Large Wordlist](https://www.eff.org/dice) (7,772 words) or 7 from the 2,113-word Turkish list, or **your own `.txt` word file**. Pick words yourself; they are not counted as random |
 | **Hash** | SHA-1 / 256 / 384 / 512 of text or a file | `crypto.subtle.digest` |
@@ -88,9 +88,13 @@ After that it works without a connection.
 - **Secrets are dropped in the background.** After 5 minutes in a hidden tab, password and key
   fields are emptied. JavaScript cannot wipe memory itself, and a browser extension with access to
   the page can read anything on it: use a browser profile without extensions for sensitive work.
-- **Limits.** The strength meter is an estimate: it cannot know personal facts (your pet, your street) that a targeted attacker would try. Send an encrypted payload and its password over
+- **Limits.** The strength meter is an estimate: it only knows the personal facts you type into its optional field. Send an encrypted payload and its password over
   different channels. FrostKey has not had an independent security audit; see
   [SECURITY.md](SECURITY.md) to report a problem.
+
+The full threat model, with the file that implements each guarantee, is in
+[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md). Reviews are very welcome: see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Verify what you run
 
@@ -128,9 +132,9 @@ from any static server and offline.
 git clone https://github.com/shizukaprotect/frostkey && cd frostkey
 npm ci               # dependencies (Node.js >= 24.12)
 npm start            # builds, then serves on http://localhost:8000
-npm test             # 67 unit tests, straight from the .ts sources
+npm test             # 68 unit tests, straight from the .ts sources
 npm run typecheck
-npx playwright install chromium && npm run test:e2e   # 20 browser tests (BROWSER=firefox|webkit for the others)
+npx playwright install chromium && npm run test:e2e   # 21 browser tests (BROWSER=firefox|webkit for the others)
 ```
 
 <details>

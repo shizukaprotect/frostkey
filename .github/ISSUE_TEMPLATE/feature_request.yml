@@ -1,0 +1,15 @@
+name: Feature request
+description: An idea for FrostKey
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could FrostKey help?
+      description: FrostKey runs only in the browser and makes no network requests; ideas that keep it that way fit best.

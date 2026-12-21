@@ -1,0 +1,37 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Tool
+      options: [Strength, Generator, Passphrase, Hash, Encrypt (text), Encrypt (files), JWT, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Never paste a real password, key or secret here.
+      placeholder: "1. Open the Encrypt tab\n2. ..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened instead
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser, version and device
+      placeholder: Firefox 147 on Android
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: FrostKey version (bottom of the page)
+      placeholder: v1.7.0

@@ -1,0 +1,27 @@
+name: Crypto review
+description: Findings or questions about the cryptography (not an exploitable vulnerability)
+labels: [crypto-review]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reviewing. If you found something an attacker could exploit, please report it
+        privately instead (Security → Report a vulnerability). docs/THREAT_MODEL.md lists the
+        guarantees and where each one is implemented.
+  - type: input
+    id: area
+    attributes:
+      label: Area and file
+      placeholder: "FKF2 nonce construction, src/files.ts"
+    validations:
+      required: true
+  - type: textarea
+    id: finding
+    attributes:
+      label: Finding or question
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested change or reference (optional)

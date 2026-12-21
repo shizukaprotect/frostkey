@@ -1,0 +1,53 @@
+# FrostKey threat model
+
+This document is for reviewers: what FrostKey protects, against whom, what it assumes, and where
+the code that matters lives. If you find a way to break any guarantee below, please report it
+privately (see [SECURITY.md](../SECURITY.md)).
+
+## What is protected
+
+| Asset | Guarantee |
+|---|---|
+| Passwords and keys typed into the page | Never leave the device, except the opt-in breach check (5 hex characters of the SHA-1) |
+| Text and files you encrypt | Confidential and tamper-evident without the password; wrong password, edits, reordering, truncation are all detected |
+| The app code you run | Matches the open source code of the commit in `BUILD` (checkable with `npm run verify-live`) |
+
+## Adversaries
+
+| Adversary | Can | FrostKey's answer |
+|---|---|---|
+| Someone holding a ciphertext or `.fkey`/`.age` file | Unlimited offline guessing | Argon2id (19 MiB, 2 passes) or scrypt (2¹⁸) makes each guess expensive; the strength meter warns about guessable passwords |
+| Someone who can modify a ciphertext | Flip bits, swap, drop or reorder chunks, change the header | AES-GCM / ChaCha20-Poly1305 per chunk, header as additional data, chunk index and last-chunk flag in the nonce (STREAM) |
+| A crafted input file | Ask for absurd KDF parameters, huge sizes, malformed headers | Parameters are bounded on decryption (`src/kdf.ts` `LIMITS`, age work factor ≤ 2²⁰); headers parsed strictly |
+| A malicious web page | Frame FrostKey to trick clicks (clickjacking) | The app refuses to start inside a frame (`src/boot.ts`) |
+| A network attacker | Read or change traffic | HTTPS (GitHub Pages); the CSP allows no other origin except the breach-check API |
+| The breach-check API | Learn which password you checked | k-anonymity: it sees 5 of 40 hex characters and answers with hundreds of candidates, padded |
+| A forged or confused JWT | `alg: none`, HS256 signed with a public key | Both refused (`verifyJwt` in `src/core.ts`) |
+
+## Assumptions and limits (out of scope)
+
+- **The browser and the device are trusted.** Malware, a malicious browser extension or a
+  compromised OS can read anything on the page.
+- **The server is trusted at load time.** GitHub (or whoever controls the account) could serve
+  different code, even to one user only. `SHA256SUMS` lets anyone detect this after the fact; it
+  cannot prevent it. For the strongest guarantee, build and run your own copy (`npm run site`).
+- **JavaScript cannot wipe memory.** Secrets stay in memory until the garbage collector frees
+  them; FrostKey only drops its references (and clears fields after 5 minutes in the background).
+- **The strength meter is an estimate.** It models common cracking strategies, not every attacker.
+- **No independent audit yet.**
+
+## Where to look
+
+| Area | File | What to check |
+|---|---|---|
+| Text format `FK2.` | `src/core.ts` (`encryptText`, `decryptText`) | Header as AAD, IV uniqueness, KDF parameter handling |
+| File format FKF2 | `src/files.ts` | Nonce construction, last-chunk flag, size and chunk-count checks, metadata chunk |
+| age v1 | `src/age.ts` | Header parsing (base64 strictness, stanza rules, MAC), payload chunking, empty last chunk |
+| Key derivation | `src/kdf.ts`, `src/kdf-worker.ts` | Bounds, encoding, worker message handling |
+| Randomness | `src/core.ts` (`generatePassword`), `src/passphrase.ts` | Rejection sampling, no modulo bias |
+| JWT | `src/core.ts` (`verifyJwt`) | Algorithm confusion, key parsing (PEM, PKCS#1, certificates, JWKS) |
+| Service worker | `sw.js` | What is cached, streamed downloads, cross-origin requests left alone |
+| Page boot | `src/boot.ts`, `index.html` (CSP) | Frame check, CSP directives |
+
+Test vectors and fixtures: RFC 9106 (Argon2), files made by the age CLI and openssl in
+`test/fixtures/`, cross-checks against an independent Argon2 in `test/reference/`.

@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.8.0] — 2026-12-21
+
+### Added
+- **Personal facts in the strength meter.** An optional field takes your name, birth year, pet or
+  city; passwords built from them rate very weak, with a note. Never sent or stored, cleared
+  after 5 minutes in the background.
+- **For reviewers and contributors:** a threat model (`docs/THREAT_MODEL.md`) mapping every
+  guarantee to its code, `CONTRIBUTING.md`, a code of conduct, issue templates (bug, feature,
+  crypto review; vulnerabilities go to private reporting) and a pull request checklist.
+
 ## [1.7.0] — 2026-12-21
 
 ### Changed
