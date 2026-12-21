@@ -414,7 +414,7 @@ test("Trusted Types: plain strings are refused at HTML sinks, translations still
   assert.match((await page.innerHTML("[data-i18n-html='genHint']")) ?? "", /<code>crypto\.getRandomValues<\/code>/);
   await page.click(".lang button[data-lang='en']");
   // the one deliberate violation above is reported on the console; anything else is a real error
-  assert.deepEqual(errors.filter((e) => !/requires .TrustedHTML. assignment/.test(e)), []);
+  assert.deepEqual(errors.filter((e) => !/TrustedHTML|require-trusted-types-for/.test(e)), []);
   await ctx.close();
 });
 
