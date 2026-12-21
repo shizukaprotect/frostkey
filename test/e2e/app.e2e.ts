@@ -226,7 +226,7 @@ test("files over 64 MB stream to disk; a wrong password saves nothing", async ()
   await ctx.close();
 });
 
-test("without the File System Access API, large files stream through the service worker", async () => {
+test("without the File System Access API, large files round-trip (streamed by the service worker outside WebKit)", async () => {
   const { ctx, page, errors } = await open("#encrypt");
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.addInitScript(() => Object.defineProperty(window, "showSaveFilePicker", { value: undefined }));
@@ -260,9 +260,18 @@ test("without the File System Access API, large files stream through the service
   await writeFile(badPath, bad);
   await page.setInputFiles("#file-in", badPath);
   await page.waitForFunction(() => document.getElementById("file-btn")?.textContent === "Decrypt & download");
-  const [broken] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.click("#file-btn")]);
-  assert.notEqual(await broken.failure(), null, "the partial download must fail");
-  await page.waitForFunction(() => /tampered/.test(document.getElementById("file-status")?.textContent ?? ""));
+  if (ENGINE === "webkit") {
+    // in-memory fallback: nothing is offered for download when a chunk fails
+    let downloads = 0;
+    page.on("download", () => downloads++);
+    await page.click("#file-btn");
+    await page.waitForFunction(() => /tampered/.test(document.getElementById("file-status")?.textContent ?? ""), null, { timeout: 120_000 });
+    assert.equal(downloads, 0);
+  } else {
+    const [broken] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.click("#file-btn")]);
+    assert.notEqual(await broken.failure(), null, "the partial download must fail");
+    await page.waitForFunction(() => /tampered/.test(document.getElementById("file-status")?.textContent ?? ""));
+  }
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -492,9 +501,15 @@ test("axe-core finds no WCAG A/AA violations", { skip: !axePath && "axe-core is 
 });
 
 test("refuses to run inside a frame (clickjacking)", async () => {
-  const { ctx, page } = await open("__framed.html");
+  const { ctx, page, errors } = await open("__framed.html");
   const frame = page.frameLocator("#f");
-  await frame.locator(".frame-notice").waitFor({ timeout: 10_000 });
+  try {
+    await frame.locator(".frame-notice").waitFor({ timeout: 10_000 });
+  } catch (e) {
+    // say what the frame holds instead, so a failure in another engine is readable from CI
+    const inner = await page.frames().find((f) => f !== page.mainFrame())?.evaluate(() => `${document.documentElement.className}|${document.body?.innerHTML.slice(0, 200)}`).catch((x) => String(x));
+    throw new Error(`frame notice not visible; page url ${page.url()}; frame: ${inner}; errors: ${errors.join(" / ")}; ${String(e).split("\n")[0]}`);
+  }
   assert.match((await frame.locator(".frame-notice p").textContent()) ?? "", /own tab/);
   assert.equal(await frame.locator("#pw").count(), 0, "the app must not load inside a frame");
   await ctx.close();

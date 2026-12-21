@@ -268,7 +268,7 @@ async function pickFile(file: File | undefined): Promise<void> {
   fileBtn.textContent = picked.encrypted ? t("decDownload") : t("encDownload");
   fileBtn.disabled = false;
   const ready = picked.encrypted ? t("fileDetected") : t("fileReady");
-  if (file.size > MEMORY_WARNING && !savePicker() && !navigator.serviceWorker?.controller) fileStatus(`${ready} ${t("fileMemory")}`, true);
+  if (file.size > MEMORY_WARNING && !savePicker() && !canStream()) fileStatus(`${ready} ${t("fileMemory")}`, true);
   else fileStatus(ready, true);
 }
 
@@ -338,9 +338,12 @@ async function diskSink(suggestedName: string): Promise<Sink | null> {
  * without showSaveFilePicker). The page only sends a chunk when the download asks for one, so at
  * most a few chunks are in memory. Returns null when no service worker controls the page.
  */
+// WebKit (Safari, and every browser on iOS) cancels downloads streamed from a service worker.
+const webkitOnly = /AppleWebKit/.test(navigator.userAgent) && !/(Chrome|Chromium|Edg)\//.test(navigator.userAgent);
+const canStream = (): boolean => !webkitOnly && !!navigator.serviceWorker?.controller;
 async function streamSink(name: string): Promise<Sink | null> {
   const worker = navigator.serviceWorker?.controller;
-  if (!worker) return null;
+  if (!worker || !canStream()) return null;
   const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const channel = new MessageChannel();
   const port = channel.port1;
