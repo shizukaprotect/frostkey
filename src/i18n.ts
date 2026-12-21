@@ -68,7 +68,7 @@ const STATIC_TR: Record<string, string> = {
   decrypt: "Çöz",
   result: "Sonuç",
   filesTitle: "Dosyalar",
-  filesHint: "4 GB'a kadar herhangi bir dosyayı (PDF, fotoğraf, video, zip…) <code>.fkey</code> dosyasına şifrele ya da çözmek için bir <code>.fkey</code> dosyası seç. Dosya 1 MiB'lık parçalar halinde işlenir ve her parça ayrı doğrulanır; orijinal adı geri gelir. Dosya cihazından hiç çıkmaz.",
+  filesHint: "4 GB'a kadar herhangi bir dosyayı (PDF, fotoğraf, video, zip…) <code>.fkey</code> (ya da <code>.age</code>) dosyasına şifrele ya da çözmek için bir <code>.fkey</code> veya <code>.age</code> dosyası seç. Dosya 1 MiB'lık parçalar halinde işlenir ve her parça ayrı doğrulanır; orijinal adı geri gelir. Dosya cihazından hiç çıkmaz.",
   fileDrop: "Bir dosya seç ya da buraya bırak",
   encDownload: "Şifrele ve indir",
   jwtTitle: "JWT denetleyici",
