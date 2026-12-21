@@ -58,3 +58,23 @@ test("hand-picked words always appear, in shuffled positions, and add no entropy
   assert.equal(generatePassphrase({ words: en, count: 3, include: ["a1", "b2", "c3"] }).entropy, 0);
   assert.throws(() => generatePassphrase({ words: en, count: 3, include: ["a", "b", "c", "d"] }), /picked 4 words/);
 });
+
+test("English list is the EFF Large Wordlist minus its 4 hyphenated words, unchanged", async () => {
+  const { createHash } = await import("node:crypto");
+  assert.equal(en.length, 7772);
+  assert.equal(en[0], "abacus");
+  assert.equal(en.at(-1), "zoom");
+  // SHA-256 of the words joined by newlines, from EFF's list (checked in two independent copies)
+  assert.equal(createHash("sha256").update(en.join("\n")).digest("hex"), "76e3348ad957cad7d9c5c68873e89410ed998c19f4956367ab52d9aec4eee884");
+});
+
+test("Turkish list: Turkish letters only, and still unique when typed without them", () => {
+  const fold = (w: string) => w.replace(/ç/g, "c").replace(/ğ/g, "g").replace(/ı/g, "i").replace(/ö/g, "o").replace(/ş/g, "s").replace(/ü/g, "u");
+  for (const w of tr) assert.match(w, /^[abcçdefgğhıijklmnoöprsştuüvyz]+$/, w);
+  const seen = new Map<string, string>();
+  for (const w of tr) {
+    const f = fold(w);
+    assert.ok(!seen.has(f), `${seen.get(f)} / ${w} look the same without Turkish letters`);
+    seen.set(f, w);
+  }
+});

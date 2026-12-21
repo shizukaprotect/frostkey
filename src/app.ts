@@ -452,6 +452,8 @@ const ppFile = $<HTMLInputElement>("pp-file");
 const ppSearch = $<HTMLInputElement>("pp-search");
 const ppNext = $<HTMLButtonElement>("pp-file-next");
 const CHIP_LIMIT = 300;
+const TARGET_BITS = 77;
+let countTouched = false;
 
 const lists: Partial<Record<"en" | "tr", readonly string[]>> = {};
 let source: "en" | "tr" | "custom" = "en";
@@ -480,6 +482,11 @@ async function useSource(next: typeof source): Promise<void> {
   const list = next === "custom" ? customWords : await builtinList(next);
   if (source !== next) return; // another switch won
   words = list;
+  if (!countTouched) {
+    // enough random words for about 77 bits, until the user picks a count themselves
+    ppCount.value = String(Math.min(12, Math.max(3, Math.ceil(TARGET_BITS / Math.log2(Math.max(2, list.length))))));
+    $("pp-count-v").textContent = ppCount.value;
+  }
   ppLang.hidden = next === "custom";
   if (next !== "custom") ppLang.value = next;
   renderSource();
@@ -610,6 +617,7 @@ ppWords.addEventListener("input", () => {
 });
 [ppSep, ppCap, ppNum].forEach((el) => el.addEventListener("change", makePassphrase));
 ppCount.addEventListener("input", () => {
+  countTouched = true;
   $("pp-count-v").textContent = ppCount.value;
   chosen.splice(Number(ppCount.value)); // drop picks that no longer fit
   renderChips();

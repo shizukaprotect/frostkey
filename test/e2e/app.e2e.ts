@@ -318,7 +318,7 @@ test("passphrase: built-in list, picking words, and a .txt word file", async () 
   assert.ok(await page.isHidden("#pp-main"));
   await page.click("#pp-no");
   await page.waitForSelector("#pp-chips button");
-  assert.equal((await page.textContent("#pp-out"))?.split("-").length, 7);
+  assert.equal((await page.textContent("#pp-out"))?.split("-").length, 6);
   await page.selectOption("#pp-lang", "tr");
   await page.fill("#pp-search", "yıldız");
   await page.click("#pp-chips button:text-is('yıldız')");
@@ -475,7 +475,7 @@ test("works offline after the first visit", async () => {
   await page.click("[data-tab='passphrase']");
   await page.click("#pp-no");
   await page.selectOption("#pp-lang", "tr");
-  await page.waitForFunction(() => document.getElementById("pp-list")?.textContent === "2,127 words");
+  await page.waitForFunction(() => document.getElementById("pp-list")?.textContent === "2,113 words");
   // encryption offline needs the worker and the vendored Argon2 from the cache
   await page.click("[data-tab='encrypt']");
   await page.fill("#enc-in", "çevrimdışı");
