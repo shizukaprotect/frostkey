@@ -11,7 +11,7 @@
 
 ### [Open the live app →](https://shizukaprotect.github.io/frostkey/)
 
-[Tools](#tools) · [Screenshots](#screenshots) · [Security model](#security-model) · [Run locally](#run-locally) · [Changelog](CHANGELOG.md)
+[Tools](#tools) · [Screenshots](#screenshots) · [Security model](#security-model) · [Verify what you run](#verify-what-you-run) · [Run locally](#run-locally) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -20,8 +20,11 @@
 - **Nothing leaves your device.** No accounts, no analytics, no CDN. The only network request is an
   optional breach check, and it sends 5 characters of a hash, never the password.
 - **Strong defaults.** AES-256-GCM, Argon2id with the OWASP settings, signed-JWT verification.
+- **Not locked in.** Files can also be encrypted in the [age](https://age-encryption.org) format and
+  opened with the `age` and `rage` command-line tools, and vice versa.
 - **Works offline** and installs as an app on desktop and phone.
-- **English and Turkish** interface, keyboard accessible, tested in a real browser on every push.
+- **English and Turkish** interface, keyboard accessible, tested in Chromium, Firefox and WebKit on
+  every push.
 
 ## Tools
 
@@ -29,10 +32,10 @@
 |---|---|---|
 | **Strength** | Rates a password, estimates offline crack time, optional breach check | Character-pool entropy with penalties for common passwords, repeats, sequences and years; 10¹⁰ guesses/s. Breach check: [Have I Been Pwned](https://haveibeenpwned.com/Passwords) with k-anonymity |
 | **Generator** | Random passwords, 8–64 characters | `crypto.getRandomValues` with rejection sampling (no modulo bias) |
-| **Passphrase** | Memorable passphrases like `kar-elma-gemi-yıldız` | 7 words by default (~77 bits) from a 2,586-word English or 2,127-word Turkish list, or **your own `.txt` word file**. Pick words yourself; they are not counted as random |
+| **Passphrase** | Memorable passphrases like `kar-elma-gemi-yıldız` | About 77 bits by default: 6 words from the [EFF Large Wordlist](https://www.eff.org/dice) (7,772 words) or 7 from the 2,113-word Turkish list, or **your own `.txt` word file**. Pick words yourself; they are not counted as random |
 | **Hash** | SHA-1 / 256 / 384 / 512 of text or a file | `crypto.subtle.digest` |
-| **Encrypt** | Password-based encryption of text **and files** up to 4 GB | AES-256-GCM, key from **Argon2id** (19 MiB, 2 passes), files in authenticated 1 MiB chunks |
-| **JWT** | Decodes a token, flags risks and **verifies the signature** | HS, RS, PS, ES and EdDSA via WebCrypto; refuses `alg: none` and algorithm confusion |
+| **Encrypt** | Password-based encryption of text **and files** up to 4 GB | AES-256-GCM, key from **Argon2id** (19 MiB, 2 passes), files in authenticated 1 MiB chunks. Or **age** files (scrypt + ChaCha20-Poly1305) |
+| **JWT** | Decodes a token, flags risks and **verifies the signature** | HS, RS, PS, ES and EdDSA via WebCrypto; keys as PEM, PKCS#1, JWK, JWKS (by `kid`) or certificate; optional `iss`/`aud` check; refuses `alg: none` and algorithm confusion |
 
 ## Screenshots
 
@@ -61,25 +64,50 @@ After that it works without a connection.
 - **Local by default.** The Content-Security-Policy allows one outside host,
   `api.pwnedpasswords.com`, used only when you press *Check breaches*. It receives the first 5 hex
   characters of the password's SHA-1; the match happens on your device.
-- **One runtime dependency:** [`@noble/hashes`](https://github.com/paulmillr/noble-hashes) for
-  Argon2id (audited, dependency-free, pinned). It is copied into `dist/vendor/` at build time, so the
-  site loads nothing from a CDN. Tests check it against the RFC 9106 vectors and an independent
-  implementation.
+- **Two runtime dependencies,** both audited, dependency-free and pinned:
+  [`@noble/hashes`](https://github.com/paulmillr/noble-hashes) (Argon2id, scrypt, HKDF) and
+  [`@noble/ciphers`](https://github.com/paulmillr/noble-ciphers) (ChaCha20-Poly1305, for age). They
+  are copied into `dist/vendor/` at build time, so the site loads nothing from a CDN. Tests check
+  Argon2id against the RFC 9106 vectors, and age against files made by the age CLI.
 - **Argon2id** with OWASP settings (19 MiB, 2 passes, 1 lane), in a Web Worker. Parameters are
   stored in every payload and decryption refuses unsafe values, so a crafted file cannot exhaust
   memory.
 - **Files** are encrypted in 1 MiB chunks ([STREAM](https://eprint.iacr.org/2015/189)): reordered,
   swapped or truncated chunks are rejected and nothing is saved until every chunk is verified.
-  Over 64 MB, desktop Chrome and Edge write straight to disk; other browsers keep the result in
-  memory, so very large files may fail on phones.
+  Over 64 MB the output goes straight to disk: through the File System Access API in Chrome and
+  Edge, and as a download streamed by the service worker elsewhere. If anything fails, the partial
+  file is discarded.
+- **age files** are parsed strictly (header MAC, unpadded base64, a single scrypt stanza). Files
+  that ask for more than 2²⁰ scrypt work (1 GiB) or are encrypted to a key are refused.
 - **JWT verification** refuses `alg: none`, checking an HS token against a public key (algorithm
-  confusion) and pasted private keys.
+  confusion), pasted private keys, and JWKs whose `use` or `alg` does not fit. A certificate is
+  used only for its public key: its expiry and issuer are not checked.
 - **No framing.** Inside a frame the page refuses to start (clickjacking protection).
 - **Updates arrive on the next load.** The service worker uses the network first and its cache
   only when offline.
+- **Secrets are dropped in the background.** After 5 minutes in a hidden tab, password and key
+  fields are emptied. JavaScript cannot wipe memory itself, and a browser extension with access to
+  the page can read anything on it: use a browser profile without extensions for sensitive work.
 - **Limits.** The strength meter is an estimate. Send an encrypted payload and its password over
   different channels. FrostKey has not had an independent security audit; see
   [SECURITY.md](SECURITY.md) to report a problem.
+
+## Verify what you run
+
+A web app is only as trustworthy as the copy the server sends. Each deploy publishes
+[`BUILD`](https://shizukaprotect.github.io/frostkey/BUILD) (the commit) and
+[`SHA256SUMS`](https://shizukaprotect.github.io/frostkey/SHA256SUMS) (every file), and the build
+is reproducible, so you can check that the live site is exactly the open source code:
+
+```sh
+git clone https://github.com/shizukaprotect/frostkey && cd frostkey
+git checkout "$(curl -s https://shizukaprotect.github.io/frostkey/BUILD)"
+npm ci && npm run build && npm run site
+npm run verify-live      # compares every live file with your own build
+```
+
+For the strongest guarantee, run your own copy: `npm run site` produces the same folder, which works
+from any static server and offline.
 
 <details>
 <summary><b>Formats</b></summary>
@@ -98,11 +126,11 @@ After that it works without a connection.
 
 ```sh
 git clone https://github.com/shizukaprotect/frostkey && cd frostkey
-npm ci               # @noble/hashes, TypeScript and Playwright (Node.js >= 24.12)
+npm ci               # dependencies (Node.js >= 24.12)
 npm start            # builds, then serves on http://localhost:8000
-npm test             # 49 unit tests, straight from the .ts sources
+npm test             # 62 unit tests, straight from the .ts sources
 npm run typecheck
-npx playwright install chromium && npm run test:e2e   # 16 browser tests
+npx playwright install chromium && npm run test:e2e   # 20 browser tests (BROWSER=firefox|webkit for the others)
 ```
 
 <details>
@@ -114,16 +142,20 @@ src/boot.ts             frame check, then loads the app
 src/app.ts              DOM wiring
 src/core.ts             text encryption, generator, strength, JWT, breach check
 src/files.ts            streaming file encryption (FKF2) and legacy FKF1
-src/kdf.ts              Argon2id / PBKDF2 key derivation
-src/kdf-worker.ts       runs Argon2id in a Web Worker
+src/age.ts              age v1 files (passphrase recipients)
+src/kdf.ts              Argon2id / scrypt / PBKDF2 key derivation
+src/kdf-worker.ts       runs Argon2id and scrypt in a Web Worker
 src/passphrase.ts       passphrases and word-list parsing
 src/wordlists/          built-in English and Turkish lists
 src/i18n.ts             English and Turkish strings
 sw.js                   service worker (offline cache)
 manifest.webmanifest    install metadata
 scripts/vendor.mjs      copies runtime dependencies into dist/vendor/
+scripts/site.mjs        assembles _site/ with BUILD and SHA256SUMS (used by CI)
+scripts/verify-live.mjs compares the live site with a local build
 test/                   unit tests (node:test)
 test/e2e/               browser tests (Playwright)
+test/fixtures/          files made by the age CLI and openssl
 test/reference/         independent Argon2 + BLAKE2b to cross-check @noble/hashes
 ```
 
@@ -131,4 +163,6 @@ test/reference/         independent Argon2 + BLAKE2b to cross-check @noble/hashe
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The English word list is the
+[EFF Large Wordlist](https://www.eff.org/dice) by the Electronic Frontier Foundation, used under
+[CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) (four hyphenated words removed).

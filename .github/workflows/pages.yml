@@ -19,6 +19,8 @@ jobs:
           node-version: 24
       - name: Install
         run: if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Install the age CLI (for the interoperability tests)
+        run: sudo apt-get install -y --no-install-recommends age
       # Failures are echoed as annotations so they are readable without opening the logs.
       - name: Type-check
         run: npm run typecheck > typecheck.log 2>&1 || { sed 's/^/::error title=typecheck::/' typecheck.log; exit 1; }
@@ -27,6 +29,12 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -34,9 +42,11 @@ jobs:
           node-version: 24
       - name: Install
         run: if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
-      - run: npx playwright install --with-deps chromium
-      - name: Browser tests
-        run: npm run test:e2e > e2e.log 2>&1 || { grep -E "not ok|Error|error:|expected|actual|waiting for" e2e.log | head -40 | sed 's/^/::error title=e2e::/'; exit 1; }
+      - name: Install the age CLI
+        run: sudo apt-get install -y --no-install-recommends age
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Browser tests (${{ matrix.browser }})
+        run: npm run test:e2e > e2e.log 2>&1 || { grep -E "^not ok|error:|expected|actual|waiting for|Error:" e2e.log | head -60 | sed "s/^/::error title=e2e ${{ matrix.browser }}::/"; exit 1; }
 
   deploy:
     needs: [test, e2e]
@@ -57,11 +67,9 @@ jobs:
         run: |
           if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
           npm run build
-      - name: Collect the static site
-        run: |
-          mkdir -p _site/src
-          cp -r index.html sw.js manifest.webmanifest icons dist _site/
-          cp src/style.css _site/src/
+      # same script anyone can run to rebuild and compare (README: "Verify what you run")
+      - name: Collect the static site, with BUILD and SHA256SUMS
+        run: npm run site
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
       - id: deployment

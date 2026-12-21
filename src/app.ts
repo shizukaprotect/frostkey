@@ -58,6 +58,23 @@ try {
   }));
 } catch { /* keep the main-thread implementation */ }
 
+// ---------- forget secrets in the background ----------
+// JavaScript cannot wipe strings from memory, but it can drop the page's references to them: after
+// a while in the background, password and key fields are emptied (and the strength readout reset).
+const IDLE_MINUTES = 5;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+document.addEventListener("visibilitychange", () => {
+  clearTimeout(idleTimer);
+  if (document.visibilityState !== "hidden") return;
+  idleTimer = setTimeout(() => {
+    let cleared = false;
+    for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=password], #jwt-key")) {
+      if (el.value) { el.value = ""; el.dispatchEvent(new Event("input")); cleared = true; }
+    }
+    if (cleared) $("enc-status").textContent = t("pwCleared", { min: IDLE_MINUTES });
+  }, IDLE_MINUTES * 60_000);
+});
+
 // ---------- tabs ----------
 const tabs = document.querySelectorAll<HTMLButtonElement>(".tabs button");
 function show(name: string): void {

@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.6.0] — 2026-12-21
+
+### Added
+- **age format.** Encrypt files as `.age` or open `.age` files (passphrase recipients), compatible
+  with the `age` and `rage` tools. Tested against the age CLI in both directions.
+- **Streamed downloads in Firefox and Safari:** large outputs go to disk through the service worker
+  instead of memory; a failure discards the partial file.
+- **JWT:** certificates, PKCS#1 RSA keys and JWKS (key chosen by `kid`); optional expected `iss` and
+  `aud`; a JWK's `use` and `alg` are enforced.
+- **EFF Large Wordlist** for English passphrases (7,772 words, 12.9 bits each).
+- **Verify what you run:** each deploy publishes `BUILD` and `SHA256SUMS`; `npm run site` and
+  `npm run verify-live` rebuild and compare. The version is shown in the footer.
+- Password and key fields are emptied after 5 minutes in a background tab.
+- Browser tests run in Chromium, Firefox and WebKit, and axe-core checks WCAG 2.2 A/AA.
+
+### Changed
+- New runtime dependency: `@noble/ciphers` 2.5.0 (ChaCha20-Poly1305 for age).
+- The default number of passphrase words follows the list (about 77 bits).
+- Turkish list: 14 words removed that collide when typed without Turkish letters or were
+  misspelled (2,113 words).
+
+### Fixed
+- Passphrases wrap at separators instead of mid-word.
+
 ## [1.5.0] — 2026-12-21
 
 ### Added

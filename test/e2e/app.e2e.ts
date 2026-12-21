@@ -1,13 +1,16 @@
-// End-to-end tests: the built app in a real Chromium, served from a local static server.
-// Run with `npm run test:e2e` (builds first). Set CHROME_PATH to use an installed Chrome
-// instead of Playwright's own Chromium.
+// End-to-end tests: the built app in a real browser, served from a local static server.
+// Run with `npm run test:e2e` (builds first). BROWSER=chromium (default), firefox or webkit picks
+// the engine; CHROME_PATH uses an installed Chrome instead of Playwright's Chromium.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { readFile, writeFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { chromium, firefox, webkit, type Browser, type BrowserContext, type Page } from "playwright";
+import { createRequire } from "node:module";
+
+const ENGINE = (process.env["BROWSER"] ?? "chromium") as "chromium" | "firefox" | "webkit";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const TYPES: Record<string, string> = {
@@ -46,7 +49,9 @@ before(async () => {
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   const addr = server.address();
   base = `http://localhost:${typeof addr === "object" && addr ? addr.port : 0}/`;
-  browser = await chromium.launch(process.env["CHROME_PATH"] ? { executablePath: process.env["CHROME_PATH"], args: ["--no-sandbox"] } : {});
+  browser = ENGINE === "chromium"
+    ? await chromium.launch(process.env["CHROME_PATH"] ? { executablePath: process.env["CHROME_PATH"], args: ["--no-sandbox"] } : {})
+    : await { firefox, webkit }[ENGINE].launch();
   tmp = await mkdtemp(join(tmpdir(), "frostkey-e2e-"));
 });
 
@@ -434,6 +439,52 @@ test("accessibility: every field has a name and text meets WCAG AA contrast", as
         return out;
       });
       assert.deepEqual(problems, [], `${lang}/${tab}`);
+    }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+test("passwords and keys are cleared after 5 minutes in the background", async () => {
+  const { ctx, page, errors } = await open("#encrypt");
+  await page.clock.install();
+  await page.fill("#enc-pw", "secret one");
+  await page.fill("#file-pw", "secret two");
+  await page.click("#tab-jwt");
+  await page.fill("#jwt-key", "hmac secret");
+  const hide = (state: "hidden" | "visible") => page.evaluate((st) => {
+    Object.defineProperty(document, "visibilityState", { value: st, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, state);
+  await hide("hidden");
+  await page.clock.runFor(4 * 60_000);
+  await hide("visible"); // coming back in time keeps everything
+  assert.equal(await page.inputValue("#enc-pw"), "secret one");
+  await hide("hidden");
+  await page.clock.runFor(5 * 60_000 + 1000);
+  for (const id of ["#enc-pw", "#file-pw", "#jwt-key"]) assert.equal(await page.inputValue(id), "", id);
+  assert.match((await page.textContent("#enc-status"))!, /cleared after 5 minutes/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+// axe-core (devDependency) checks WCAG 2.2 A/AA rules on every tab, in both languages.
+let axePath: string | undefined;
+try { axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js"); } catch { /* not installed */ }
+test("axe-core finds no WCAG A/AA violations", { skip: !axePath && "axe-core is not installed" }, async () => {
+  for (const locale of ["en-US", "tr-TR"]) {
+    // bypassCSP only lets the test inject axe; the app itself runs unchanged
+    const { ctx, page, errors } = await open("", { locale, bypassCSP: true });
+    await page.addScriptTag({ path: axePath! });
+    for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "jwt"]) {
+      await page.click(`#tab-${tab}`);
+      if (tab === "passphrase") await page.click("#pp-no").catch(() => {});
+      const violations = await page.evaluate(async () => {
+        const axe = (window as unknown as { axe: { run(ctx: Document, o: object): Promise<{ violations: { id: string; impact: string; nodes: { target: string[] }[] }[] }> } }).axe;
+        const r = await axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } });
+        return r.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).slice(0, 5).join(", ")}`);
+      });
+      assert.deepEqual(violations, [], `${locale} / ${tab}`);
     }
     assert.deepEqual(errors, []);
     await ctx.close();
