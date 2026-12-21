@@ -6,6 +6,7 @@
 // every payload header (9 bytes), so old data keeps decrypting when the defaults change.
 
 import { argon2id } from "@noble/hashes/argon2.js";
+import { scrypt } from "@noble/hashes/scrypt.js";
 
 export type Kdf =
   | { id: "pbkdf2"; iterations: number }
@@ -27,6 +28,25 @@ let argon2Impl: Argon2Fn = async (password, salt, params) => argon2id(password, 
 
 export function useArgon2(fn: Argon2Fn): void {
   argon2Impl = fn;
+}
+
+// scrypt with r = 8, p = 1 (the parameters age uses). Like Argon2id it can run in a worker.
+export type ScryptFn = (password: Uint8Array, salt: Uint8Array, logN: number) => Promise<Uint8Array>;
+export const scryptSync = (password: Uint8Array, salt: Uint8Array, logN: number): Uint8Array =>
+  scrypt(password, salt, { N: 2 ** logN, r: 8, p: 1, dkLen: 32, maxmem: 128 * 8 * 2 ** logN + 1024 * 1024 });
+let scryptImpl: ScryptFn = async (password, salt, logN) => scryptSync(password, salt, logN);
+export function useScrypt(fn: ScryptFn): void {
+  scryptImpl = fn;
+}
+export async function deriveScrypt(password: string, salt: Uint8Array, logN: number): Promise<Uint8Array> {
+  const pw = new TextEncoder().encode(password);
+  try {
+    return new Uint8Array(await scryptImpl(pw, salt, logN));
+  } catch {
+    throw new Error("key derivation failed");
+  } finally {
+    pw.fill(0);
+  }
 }
 
 export function encodeKdf(kdf: Kdf): Uint8Array<ArrayBuffer> {

@@ -20,7 +20,7 @@ for (const bits of [256, 384, 512]) {
   test(`HS${bits}: right secret valid, wrong secret and tampered invalid`, async () => {
     const key = await crypto.subtle.importKey("raw", enc.encode("s3cret"), { name: "HMAC", hash: `SHA-${bits}` }, false, ["sign"]);
     const t = await sign(`HS${bits}`, (d) => crypto.subtle.sign("HMAC", key, d));
-    assert.deepEqual(await verifyJwt(t, "s3cret"), { valid: true, alg: `HS${bits}` });
+    assert.deepEqual(await verifyJwt(t, "s3cret"), { valid: true, alg: `HS${bits}`, mismatches: [] });
     assert.equal((await verifyJwt(t, "wrong")).valid, false);
     assert.equal((await verifyJwt(tamper(t), "s3cret")).valid, false);
   });
@@ -61,4 +61,52 @@ test("refuses alg none, algorithm confusion and private keys", async () => {
   const priv = JSON.stringify(await crypto.subtle.exportKey("jwk", kp.privateKey));
   await assert.rejects(verifyJwt(es, priv), /private key/);
   await assert.rejects(verifyJwt(es, "-----BEGIN PRIVATE KEY-----\nAA==\n-----END PRIVATE KEY-----"), /private key/);
+});
+
+// ---- certificates, PKCS#1, JWKS and expected claims ----
+import { readFileSync } from "node:fs";
+import { generateKeyPairSync, createSign } from "node:crypto";
+const fx = (n: string) => readFileSync(new URL(`./fixtures/${n}`, import.meta.url), "utf8").trim();
+
+test("X.509 certificates (v3 and v1) verify their tokens; a different certificate does not", async () => {
+  assert.equal((await verifyJwt(fx("rsa-v3.jwt"), fx("rsa-v3.crt"))).valid, true);
+  assert.equal((await verifyJwt(fx("ec-v1.jwt"), fx("ec-v1.crt"))).valid, true);
+  await assert.rejects(verifyJwt(fx("ec-v1.jwt"), fx("rsa-v3.crt")), /does not fit ES256/);
+  await assert.rejects(verifyJwt(fx("rsa-v3.jwt"), "-----BEGIN CERTIFICATE-----\nMAA=\n-----END CERTIFICATE-----"), /malformed/);
+});
+
+test("PKCS#1 RSA public keys are accepted", async () => {
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const head = `${part({ alg: "RS256" })}.${part({ sub: "1" })}`;
+  const sig = createSign("SHA256").update(head).sign(privateKey).toString("base64url");
+  const pkcs1 = publicKey.export({ type: "pkcs1", format: "pem" }).toString();
+  assert.match(pkcs1, /BEGIN RSA PUBLIC KEY/);
+  assert.equal((await verifyJwt(`${head}.${sig}`, pkcs1)).valid, true);
+});
+
+test("JWKS: the key is chosen by kid; alg and use are enforced", async () => {
+  const k1 = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const k2 = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const jwk = async (k: CryptoKeyPair, kid: string, extra = {}) => ({ ...(await crypto.subtle.exportKey("jwk", k.publicKey)), kid, ...extra });
+  const signWith = async (k: CryptoKeyPair, header: object) => {
+    const head = `${part(header)}.${part({ sub: "1" })}`;
+    const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, enc.encode(head)));
+    return `${head}.${b64u(sig)}`;
+  };
+  const jwks = JSON.stringify({ keys: [await jwk(k1, "a"), await jwk(k2, "b")] });
+  assert.equal((await verifyJwt(await signWith(k2, { alg: "ES256", kid: "b" }), jwks)).valid, true);
+  assert.equal((await verifyJwt(await signWith(k2, { alg: "ES256", kid: "a" }), jwks)).valid, false);
+  await assert.rejects(verifyJwt(await signWith(k1, { alg: "ES256", kid: "zzz" }), jwks), /no key in the JWKS has kid zzz/);
+  await assert.rejects(verifyJwt(await signWith(k1, { alg: "ES256" }), jwks), /no kid/);
+  await assert.rejects(verifyJwt(await signWith(k1, { alg: "ES256" }), JSON.stringify(await jwk(k1, "a", { use: "enc" }))), /not for signatures/);
+  await assert.rejects(verifyJwt(await signWith(k1, { alg: "ES256" }), JSON.stringify(await jwk(k1, "a", { alg: "ES384" }))), /for ES384, not ES256/);
+});
+
+test("expected iss and aud are reported when they do not match", async () => {
+  const t = fx("rsa-v3.jwt"), key = fx("rsa-v3.crt");
+  assert.deepEqual((await verifyJwt(t, key, { iss: "https://issuer.example", aud: "frostkey" })).mismatches, []);
+  assert.deepEqual((await verifyJwt(t, key, { iss: "https://evil.example", aud: "nobody" })).mismatches, [
+    { claim: "iss", expected: "https://evil.example", actual: "https://issuer.example" },
+    { claim: "aud", expected: "nobody", actual: "frostkey, other" },
+  ]);
 });

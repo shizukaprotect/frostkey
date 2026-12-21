@@ -6,7 +6,8 @@ import {
 } from "./core.ts";
 import { generatePassphrase, parseWordlist, MIN_WORDS_IN_LIST } from "./passphrase.ts";
 import { encryptStream, openEncrypted, blobSource, fileFormat, MAX_STREAM_BYTES } from "./files.ts";
-import { useArgon2 } from "./kdf.ts";
+import { encryptAge, openAge, isAge, AGE_EXTENSION } from "./age.ts";
+import { useArgon2, useScrypt } from "./kdf.ts";
 import { t, fmt, translateError, setLang, detectLang, lang, numberLocale, type Lang } from "./i18n.ts";
 
 const errText = (e: unknown): string => translateError((e as Error).message);
@@ -49,6 +50,11 @@ try {
     const id = nextId++;
     waiting.set(id, { ok, fail });
     worker.postMessage({ id, password: password.slice(), salt: salt.slice(), m: params.m, t: params.t, p: params.p });
+  }));
+  useScrypt((password, salt, logN) => new Promise((ok, fail) => {
+    const id = nextId++;
+    waiting.set(id, { ok, fail });
+    worker.postMessage({ id, kind: "scrypt", password: password.slice(), salt: salt.slice(), logN });
   }));
 } catch { /* keep the main-thread implementation */ }
 
@@ -184,15 +190,18 @@ let jwtRun = 0;
 $("jwt-verify").addEventListener("click", async () => {
   const run = ++jwtRun;
   try {
-    const r = await verifyJwt(jwtIn.value, jwtKey.value);
+    const r = await verifyJwt(jwtIn.value, jwtKey.value, { iss: $<HTMLInputElement>("jwt-iss").value, aud: $<HTMLInputElement>("jwt-aud").value });
     if (run !== jwtRun) return;
-    jwtStatus(r.valid ? t("jwtValid", { alg: r.alg }) : t("jwtInvalid", { alg: r.alg }), r.valid ? "ok" : "err");
+    if (!r.valid) jwtStatus(t("jwtInvalid", { alg: r.alg }), "err");
+    else if (r.mismatches.length) {
+      jwtStatus(`${t("jwtValidBut", { alg: r.alg })} ${r.mismatches.map((m) => t("jwtMismatch", { claim: m.claim, expected: m.expected, actual: m.actual })).join(" ")}`, "err");
+    } else jwtStatus(t("jwtValid", { alg: r.alg }), "ok");
   } catch (e) {
     if (run === jwtRun) jwtStatus(errText(e), "err");
   }
 });
 // a verdict belongs to one token and one key; clear it when either changes
-jwtKey.addEventListener("input", () => { jwtRun++; jwtStatus("", ""); });
+for (const id of ["jwt-key", "jwt-iss", "jwt-aud"]) $(id).addEventListener("input", () => { jwtRun++; jwtStatus("", ""); });
 jwtIn.addEventListener("input", () => {
   jwtRun++;
   jwtStatus("", "");
@@ -218,7 +227,8 @@ const fileIn = $<HTMLInputElement>("file-in");
 const filePw = $<HTMLInputElement>("file-pw");
 const fileBtn = $<HTMLButtonElement>("file-btn");
 const fileDrop = $("file-drop");
-let picked: { file: File; encrypted: boolean } | null = null;
+let picked: { file: File; encrypted: false | "fkey" | "age" } | null = null;
+const fileFormatSel = $<HTMLSelectElement>("file-format");
 
 function fileStatus(msg: string, ok: boolean): void {
   const s = $("file-status");
@@ -234,13 +244,14 @@ async function pickFile(file: File | undefined): Promise<void> {
   fileBtn.disabled = true;
   if (!file) return;
   if (file.size > MAX_STREAM_BYTES + 1024 * 1024) return fileStatus(t("fileTooBig"), false);
-  const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
-  picked = { file, encrypted: fileFormat(head) !== null };
+  const head = new Uint8Array(await file.slice(0, 32).arrayBuffer());
+  picked = { file, encrypted: fileFormat(head) ? "fkey" : isAge(head) ? "age" : false };
+  fileFormatSel.disabled = picked.encrypted !== false; // the format of an encrypted file is detected
   $("file-label").textContent = `${file.name} · ${humanSize(file.size)}`;
   fileBtn.textContent = picked.encrypted ? t("decDownload") : t("encDownload");
   fileBtn.disabled = false;
   const ready = picked.encrypted ? t("fileDetected") : t("fileReady");
-  if (file.size > MEMORY_WARNING && !savePicker()) fileStatus(`${ready} ${t("fileMemory")}`, true);
+  if (file.size > MEMORY_WARNING && !savePicker() && !navigator.serviceWorker?.controller) fileStatus(`${ready} ${t("fileMemory")}`, true);
   else fileStatus(ready, true);
 }
 
@@ -305,6 +316,52 @@ async function diskSink(suggestedName: string): Promise<Sink | null> {
   };
   return sink;
 }
+/**
+ * Streams the output to a download served by the service worker (Firefox, Safari and any browser
+ * without showSaveFilePicker). The page only sends a chunk when the download asks for one, so at
+ * most a few chunks are in memory. Returns null when no service worker controls the page.
+ */
+async function streamSink(name: string): Promise<Sink | null> {
+  const worker = navigator.serviceWorker?.controller;
+  if (!worker) return null;
+  const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const channel = new MessageChannel();
+  const port = channel.port1;
+  let credits = 0;
+  let cancelled = false;
+  let wake: (() => void) | null = null;
+  const ready = new Promise<void>((ok, fail) => {
+    const timer = setTimeout(() => fail(new Error("download could not start")), 3000);
+    port.onmessage = (e: MessageEvent<{ type: string }>) => {
+      if (e.data.type === "ready") { clearTimeout(timer); ok(); }
+      else if (e.data.type === "pull") credits++;
+      else if (e.data.type === "cancel") cancelled = true;
+      wake?.();
+      wake = null;
+    };
+  });
+  worker.postMessage({ type: "download", id, name }, [channel.port2]);
+  await ready;
+  const ping = setInterval(() => worker.postMessage({ type: "ping" }), 10_000);
+  // an attachment response downloads without leaving the page
+  location.href = new URL(`dist/__download/${id}`, document.baseURI).href;
+  const stop = (): void => { clearInterval(ping); port.close(); };
+  const sink: Sink = {
+    size: 0,
+    async add(part) {
+      while (!credits && !cancelled) await new Promise<void>((ok) => { wake = ok; });
+      if (cancelled) { stop(); throw new Error("the download was cancelled"); }
+      credits--;
+      // send a copy: the producer may still need its buffer (FKF2 reuses the header as additional data)
+      const own = part.slice();
+      sink.size += own.length;
+      port.postMessage({ type: "chunk", data: own.buffer }, [own.buffer]);
+    },
+    async finish() { port.postMessage({ type: "end" }); stop(); },
+    async abort() { port.postMessage({ type: "abort" }); stop(); },
+  };
+  return sink;
+}
 function blobSink(): Sink {
   const out = new BlobBuilder();
   return {
@@ -320,12 +377,13 @@ fileBtn.addEventListener("click", async () => {
   if (!filePw.value) return fileStatus(t("needPassword"), false);
   const { file, encrypted } = picked;
   // the save dialog must open while the click still counts as a user gesture, so before any KDF work
+  const useAge = encrypted ? encrypted === "age" : fileFormatSel.value === "age";
   const suggested = encrypted
-    ? safeFileName(file.name.replace(/\.fkey$/i, "")) || "decrypted"
-    : `${safeFileName(file.name)}${FILE_EXTENSION}`;
+    ? safeFileName(file.name.replace(/\.(fkey|age)$/i, "")) || "decrypted"
+    : `${safeFileName(file.name)}${useAge ? AGE_EXTENSION : FILE_EXTENSION}`;
   let sink: Sink;
   try {
-    sink = (file.size > DISK_THRESHOLD ? await diskSink(suggested) : null) ?? blobSink();
+    sink = (file.size > DISK_THRESHOLD ? (await diskSink(suggested)) ?? (await streamSink(suggested)) : null) ?? blobSink();
   } catch (e) {
     return fileStatus((e as Error).name === "AbortError" ? t("fileCancelled") : errText(e), false);
   }
@@ -336,12 +394,16 @@ fileBtn.addEventListener("click", async () => {
   };
   try {
     if (encrypted) {
-      const opened = await openEncrypted(blobSource(file), filePw.value);
+      // age files carry no name, so the output is named after the input without ".age"
+      const opened = useAge
+        ? { ...(await openAge(blobSource(file), filePw.value)), name: suggested }
+        : await openEncrypted(blobSource(file), filePw.value);
       for await (const chunk of opened.chunks()) { await sink.add(chunk); progress(sink.size, opened.size); }
       await sink.finish(opened.name);
       fileStatus(t("fileDecDone", { name: opened.name, size: humanSize(opened.size) }), true);
     } else {
-      for await (const piece of encryptStream(blobSource(file), file.name, filePw.value)) {
+      const pieces = useAge ? encryptAge(blobSource(file), filePw.value) : encryptStream(blobSource(file), file.name, filePw.value);
+      for await (const piece of pieces) {
         await sink.add(piece);
         progress(sink.size, file.size);
       }

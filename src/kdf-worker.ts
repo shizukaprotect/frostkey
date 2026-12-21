@@ -1,8 +1,11 @@
-// Web Worker that runs Argon2id (from @noble/hashes) off the main thread, so the page stays responsive while a key
-// is derived (about a second on a laptop, a few seconds on a phone).
+// Web Worker that runs Argon2id and scrypt (from @noble/hashes) off the main thread, so the page stays responsive
+// while a key is derived (about a second on a laptop, a few seconds on a phone).
 import { argon2id } from "@noble/hashes/argon2.js";
+import { scryptSync } from "./kdf.ts";
 
-interface Request { id: number; password: Uint8Array; salt: Uint8Array; m: number; t: number; p: number }
+type Request =
+  | { id: number; kind?: "argon2"; password: Uint8Array; salt: Uint8Array; m: number; t: number; p: number }
+  | { id: number; kind: "scrypt"; password: Uint8Array; salt: Uint8Array; logN: number };
 type Reply = { id: number; key: Uint8Array } | { id: number; error: string };
 
 const scope = self as unknown as {
@@ -11,9 +14,12 @@ const scope = self as unknown as {
 };
 
 scope.onmessage = (e) => {
-  const { id, password, salt, m, t, p } = e.data;
+  const req = e.data;
+  const { id, password, salt } = req;
   try {
-    const key = argon2id(password, salt, { t, m, p, dkLen: 32 });
+    const key = req.kind === "scrypt"
+      ? scryptSync(password, salt, req.logN)
+      : argon2id(password, salt, { t: req.t, m: req.m, p: req.p, dkLen: 32 });
     password.fill(0);
     scope.postMessage({ id, key }, [key.buffer]);
   } catch (err) {

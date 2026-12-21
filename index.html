@@ -205,6 +205,12 @@ Frostkey</pre>
           <input id="file-in" type="file">
           <span id="file-label" data-i18n="fileDrop">Choose or drop a file</span>
         </label>
+        <label class="field"><span data-i18n="fileFormat">Format for encrypting</span>
+          <select id="file-format">
+            <option value="fkey" data-i18n="fmtFkey">FrostKey (.fkey): Argon2id, keeps the file name</option>
+            <option value="age" data-i18n="fmtAge">age (.age): opens with the age and rage tools</option>
+          </select>
+        </label>
         <div class="row">
           <input id="file-pw" aria-label="Password" data-i18n-aria-label="password" type="password" autocomplete="new-password" data-i18n-placeholder="password" placeholder="Password">
           <button id="file-btn" disabled data-i18n="encDownload">Encrypt &amp; download</button>
@@ -219,8 +225,12 @@ Frostkey</pre>
       <textarea id="jwt-in" rows="4" spellcheck="false" placeholder="eyJhbGciOi…" aria-label="JWT" data-i18n-aria-label="jwtLabel"></textarea>
       <ul id="jwt-warn" class="notes warn"></ul>
       <h3 data-i18n="jwtVerifyTitle">Verify the signature</h3>
-      <p class="hint" data-i18n="jwtVerifyHint">HS256/384/512: the secret. RS, PS, ES and EdDSA: the public key as PEM (BEGIN PUBLIC KEY) or JWK. Never paste a private key.</p>
+      <p class="hint" data-i18n="jwtVerifyHint">HS256/384/512: the secret. RS, PS, ES and EdDSA: a public key (PEM, PKCS#1 or JWK), a certificate, or a JWKS (the key is picked by kid). Never paste a private key.</p>
       <textarea id="jwt-key" rows="3" spellcheck="false" autocomplete="off" placeholder="-----BEGIN PUBLIC KEY----- / secret" aria-label="Secret or public key" data-i18n-aria-label="jwtKeyLabel"></textarea>
+      <div class="grid2">
+        <input id="jwt-iss" type="text" autocomplete="off" spellcheck="false" placeholder="Expected issuer (iss), optional" data-i18n-placeholder="jwtIss" aria-label="Expected issuer (iss), optional" data-i18n-aria-label="jwtIss">
+        <input id="jwt-aud" type="text" autocomplete="off" spellcheck="false" placeholder="Expected audience (aud), optional" data-i18n-placeholder="jwtAud" aria-label="Expected audience (aud), optional" data-i18n-aria-label="jwtAud">
+      </div>
       <div class="row">
         <button id="jwt-verify" data-i18n="jwtVerify">Verify</button>
         <p id="jwt-status" class="status" role="status"></p>

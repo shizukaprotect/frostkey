@@ -221,6 +221,78 @@ test("files over 64 MB stream to disk; a wrong password saves nothing", async ()
   await ctx.close();
 });
 
+test("without the File System Access API, large files stream through the service worker", async () => {
+  const { ctx, page, errors } = await open("#encrypt");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.addInitScript(() => Object.defineProperty(window, "showSaveFilePicker", { value: undefined }));
+  await page.reload();
+  await page.waitForSelector("html[data-ready]");
+  assert.ok(await page.evaluate(() => navigator.serviceWorker.controller !== null && !("showSaveFilePicker" in window && (window as unknown as Record<string, unknown>)["showSaveFilePicker"])));
+  const big = join(tmp, "stream.bin");
+  const data = Buffer.alloc(70 * 1024 * 1024 + 5);
+  for (let i = 0; i < data.length; i += 65536) data.writeUInt32LE(i ^ 0x5a5a, i);
+  await writeFile(big, data);
+  await page.setInputFiles("#file-in", big);
+  await page.fill("#file-pw", "demo123");
+  const [enc] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.click("#file-btn")]);
+  assert.equal(enc.suggestedFilename(), "stream.bin.fkey");
+  const encPath = join(tmp, "stream.bin.fkey");
+  await enc.saveAs(encPath);
+  assert.equal(await enc.failure(), null);
+  assert.equal((await readFile(encPath)).length, data.length + 48 + 272 + 71 * 16);
+
+  await page.setInputFiles("#file-in", encPath);
+  await page.waitForFunction(() => document.getElementById("file-btn")?.textContent === "Decrypt & download");
+  const [dec] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.click("#file-btn")]);
+  const outPath = join(tmp, "stream-out.bin");
+  await dec.saveAs(outPath);
+  assert.ok((await readFile(outPath)).equals(data));
+
+  // a wrong password fails before anything is downloaded; a tampered file aborts the download
+  const bad = await readFile(encPath);
+  bad[bad.length - 1000] ^= 1;
+  const badPath = join(tmp, "stream-bad.bin.fkey");
+  await writeFile(badPath, bad);
+  await page.setInputFiles("#file-in", badPath);
+  await page.waitForFunction(() => document.getElementById("file-btn")?.textContent === "Decrypt & download");
+  const [broken] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.click("#file-btn")]);
+  assert.notEqual(await broken.failure(), null, "the partial download must fail");
+  await page.waitForFunction(() => /tampered/.test(document.getElementById("file-status")?.textContent ?? ""));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("age files: encrypt in the app, decrypt with the age CLI and back", async () => {
+  const { ctx, page, errors } = await open("#encrypt");
+  const src = join(tmp, "notes.txt");
+  await writeFile(src, "age interop from the browser\n".repeat(5000));
+  await page.setInputFiles("#file-in", src);
+  await page.selectOption("#file-format", "age");
+  await page.fill("#file-pw", "kar-elma-gemi");
+  const [enc] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), page.click("#file-btn")]);
+  assert.equal(enc.suggestedFilename(), "notes.txt.age");
+  const agePath = join(tmp, "notes.txt.age");
+  await enc.saveAs(agePath);
+  assert.match((await readFile(agePath)).subarray(0, 60).toString(), /^age-encryption\.org\/v1\n-> scrypt \S{22} 18\n/);
+  const { spawnSync } = await import("node:child_process");
+  const helper = new URL("../helpers/age-cli.py", import.meta.url).pathname;
+  if (spawnSync("age", ["--version"]).status === 0) {
+    const r = spawnSync("python3", [helper, "decrypt", "kar-elma-gemi", agePath, join(tmp, "notes.cli.txt")]);
+    assert.equal(r.status, 0, String(r.stderr));
+    assert.ok((await readFile(join(tmp, "notes.cli.txt"))).equals(await readFile(src)));
+  }
+  // and the app opens it again, detecting the format by itself
+  await page.setInputFiles("#file-in", agePath);
+  await page.waitForFunction(() => document.getElementById("file-btn")?.textContent === "Decrypt & download");
+  assert.ok(await page.isDisabled("#file-format"));
+  const [dec] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), page.click("#file-btn")]);
+  assert.equal(dec.suggestedFilename(), "notes.txt");
+  await dec.saveAs(join(tmp, "notes.out.txt"));
+  assert.ok((await readFile(join(tmp, "notes.out.txt"))).equals(await readFile(src)));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("JWT: verifies an HS256 signature and rejects a tampered token", async () => {
   const { ctx, page, errors } = await open("#jwt");
   const { createHmac } = await import("node:crypto");

@@ -374,7 +374,13 @@ export async function pwnedCount(password: string, fetcher: Fetcher = (u, i) => 
 // like a public key (an attacker could sign with the public key as the HMAC secret), and an
 // asymmetric token is never checked against a plain secret.
 
-export interface JwtVerdict { valid: boolean; alg: string }
+export interface JwtVerdict {
+  valid: boolean;
+  alg: string;
+  /** Claims that did not match what was expected (only checked when the signature is valid). */
+  mismatches: { claim: "iss" | "aud"; expected: string; actual: string }[];
+}
+export interface JwtExpect { iss?: string; aud?: string }
 
 const HASH: Record<string, string> = { "256": "SHA-256", "384": "SHA-384", "512": "SHA-512" };
 const EC: Record<string, { curve: string; sigLen: number }> = {
@@ -386,35 +392,105 @@ type ParsedKey =
   | { kind: "spki"; der: Uint8Array<ArrayBuffer> }
   | { kind: "jwk"; jwk: JsonWebKey };
 
-function parseKey(text: string): ParsedKey {
+// ---- minimal DER reading/writing: just enough for PKCS#1 keys and X.509 certificates ----
+function derLength(n: number): number[] {
+  if (n < 128) return [n];
+  const bytes: number[] = [];
+  for (; n > 0; n = Math.floor(n / 256)) bytes.unshift(n & 255);
+  return [0x80 | bytes.length, ...bytes];
+}
+function der(tag: number, ...content: Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const body = new Uint8Array(content.reduce((n, c) => n + c.length, 0));
+  let o = 0;
+  for (const c of content) { body.set(c, o); o += c.length; }
+  return new Uint8Array([tag, ...derLength(body.length), ...body]);
+}
+/** Reads one TLV at `pos`: returns its tag, where its content starts and where it ends. */
+function tlv(buf: Uint8Array, pos: number): { tag: number; start: number; end: number } {
+  if (pos + 2 > buf.length) throw new Error("the certificate is malformed");
+  const tag = buf[pos]!;
+  let len = buf[pos + 1]!;
+  let start = pos + 2;
+  if (len & 0x80) {
+    const n = len & 0x7f;
+    if (n === 0 || n > 4) throw new Error("the certificate is malformed");
+    len = 0;
+    for (let i = 0; i < n; i++) len = len * 256 + buf[start + i]!;
+    start += n;
+  }
+  if (start + len > buf.length) throw new Error("the certificate is malformed");
+  return { tag, start, end: start + len };
+}
+/** PKCS#1 RSAPublicKey -> SubjectPublicKeyInfo (rsaEncryption OID, NULL parameters). */
+function pkcs1ToSpki(pkcs1: Uint8Array): Uint8Array<ArrayBuffer> {
+  const rsaOid = new Uint8Array([0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00]);
+  return der(0x30, der(0x30, rsaOid), der(0x03, new Uint8Array([0]), pkcs1));
+}
+/** Certificate -> tbsCertificate -> subjectPublicKeyInfo (the 7th field, 6th without the version). */
+function certToSpki(cert: Uint8Array): Uint8Array<ArrayBuffer> {
+  const outer = tlv(cert, 0);
+  const tbs = tlv(cert, outer.start);
+  if (outer.tag !== 0x30 || tbs.tag !== 0x30) throw new Error("the certificate is malformed");
+  let pos = tbs.start;
+  if (cert[pos] === 0xa0) pos = tlv(cert, pos).end; // [0] version
+  for (let i = 0; i < 5; i++) pos = tlv(cert, pos).end; // serial, signature, issuer, validity, subject
+  const spki = tlv(cert, pos);
+  if (spki.tag !== 0x30) throw new Error("the certificate is malformed");
+  return cert.slice(pos, spki.end);
+}
+function pemBody(t: string, label: string): Uint8Array<ArrayBuffer> | null {
+  const m = new RegExp(`-----BEGIN ${label}-----([\\s\\S]+?)-----END ${label}-----`).exec(t);
+  if (!m) return null;
+  try { return fromBase64(m[1]!.replace(/\s+/g, "")); } catch { throw new Error("the PEM key is not valid base64"); }
+}
+
+function parseKey(text: string, header: Record<string, unknown>): ParsedKey {
   const t = text.trim();
   if (!t) throw new Error("enter the secret or public key");
-  if (/-----BEGIN CERTIFICATE-----/.test(t)) throw new Error("paste the public key, not a certificate");
-  if (/-----BEGIN RSA PUBLIC KEY-----/.test(t)) throw new Error("convert the PKCS#1 key to an SPKI PEM (BEGIN PUBLIC KEY)");
   if (/PRIVATE KEY-----/.test(t)) throw new Error("never paste a private key; use the public key");
-  const pem = /-----BEGIN PUBLIC KEY-----([\s\S]+?)-----END PUBLIC KEY-----/.exec(t);
-  if (pem) {
-    try { return { kind: "spki", der: fromBase64(pem[1]!.replace(/\s+/g, "")) }; } catch { throw new Error("the PEM key is not valid base64"); }
-  }
+  const spki = pemBody(t, "PUBLIC KEY");
+  if (spki) return { kind: "spki", der: spki };
+  const pkcs1 = pemBody(t, "RSA PUBLIC KEY");
+  if (pkcs1) return { kind: "spki", der: pkcs1ToSpki(pkcs1) };
+  const cert = pemBody(t, "CERTIFICATE");
+  if (cert) return { kind: "spki", der: certToSpki(cert) };
   if (t.startsWith("{")) {
-    let jwk: JsonWebKey;
-    try { jwk = JSON.parse(t) as JsonWebKey; } catch { throw new Error("the JWK is not valid JSON"); }
-    if ((jwk as { d?: unknown }).d !== undefined) throw new Error("never paste a private key; use the public key");
+    let parsed: JsonWebKey & { keys?: (JsonWebKey & { kid?: string })[] };
+    try { parsed = JSON.parse(t); } catch { throw new Error("the JWK is not valid JSON"); }
+    let jwk: JsonWebKey & { kid?: string; use?: string } = parsed;
+    if (Array.isArray(parsed.keys)) {
+      // a JWKS: pick the key named by the token's kid
+      const kid = typeof header["kid"] === "string" ? header["kid"] : undefined;
+      if (kid === undefined) {
+        if (parsed.keys.length !== 1) throw new Error("the token has no kid, so paste a single key instead of a JWKS");
+        jwk = parsed.keys[0]!;
+      } else {
+        const found = parsed.keys.find((k) => k.kid === kid);
+        if (!found) throw new Error(`no key in the JWKS has kid ${kid}`);
+        jwk = found;
+      }
+    }
+    if ((jwk as { d?: unknown }).d !== undefined) {
+      throw new Error("never paste a private key; use the public key");
+    }
+    if (jwk.use !== undefined && jwk.use !== "sig") throw new Error("this key is not for signatures");
+    const sameAlg = (x: unknown, y: unknown): boolean => x === y || (["EdDSA", "Ed25519"].includes(String(x)) && ["EdDSA", "Ed25519"].includes(String(y)));
+    if (jwk.alg !== undefined && !sameAlg(jwk.alg, header["alg"])) throw new Error(`the key is for ${jwk.alg}, not ${String(header["alg"])}`);
     return { kind: "jwk", jwk };
   }
   return { kind: "secret", bytes: enc.encode(t) };
 }
 
-export async function verifyJwt(token: string, keyText: string): Promise<JwtVerdict> {
+export async function verifyJwt(token: string, keyText: string, expect: JwtExpect = {}): Promise<JwtVerdict> {
   const parts = String(token).trim().split(".");
   if (parts.length !== 3) throw new Error("a JWT has three dot-separated parts");
-  const { header } = decodeJwt(parts.join("."));
+  const { header, payload } = decodeJwt(parts.join("."));
   const alg = String(header["alg"] ?? "");
   if (!alg || alg.toLowerCase() === "none") throw new Error("the token is unsigned (alg none)");
   const data = enc.encode(`${parts[0]}.${parts[1]}`);
   let sig: Uint8Array<ArrayBuffer>;
-  try { sig = fromBase64Url(parts[2]!); } catch { return { valid: false, alg }; }
-  const key = parseKey(keyText);
+  try { sig = fromBase64Url(parts[2]!); } catch { return { valid: false, alg, mismatches: [] }; }
+  const key = parseKey(keyText, header);
   const bits = alg.slice(2);
   const hash = HASH[bits];
 
@@ -434,7 +510,7 @@ export async function verifyJwt(token: string, keyText: string): Promise<JwtVerd
     else if (alg.startsWith("PS")) { algo = { name: "RSA-PSS", hash: hash! }; verifyParams = { name: "RSA-PSS", saltLength: Number(bits) / 8 }; }
     else if (alg.startsWith("ES")) {
       const ec = EC[alg]!;
-      if (sig.length !== ec.sigLen) return { valid: false, alg };
+      if (sig.length !== ec.sigLen) return { valid: false, alg, mismatches: [] };
       algo = { name: "ECDSA", namedCurve: ec.curve };
       verifyParams = { name: "ECDSA", hash: hash! };
     } else { algo = { name: "Ed25519" }; verifyParams = "Ed25519"; }
@@ -450,5 +526,14 @@ export async function verifyJwt(token: string, keyText: string): Promise<JwtVerd
   } catch {
     throw new Error(`the key does not fit ${alg}`);
   }
-  return { valid: await crypto.subtle.verify(verifyParams, cryptoKey, sig, data), alg };
+  const valid = await crypto.subtle.verify(verifyParams, cryptoKey, sig, data);
+  const mismatches: JwtVerdict["mismatches"] = [];
+  if (valid) {
+    const iss = expect.iss?.trim();
+    if (iss && payload["iss"] !== iss) mismatches.push({ claim: "iss", expected: iss, actual: String(payload["iss"] ?? "—") });
+    const aud = expect.aud?.trim();
+    const auds = Array.isArray(payload["aud"]) ? payload["aud"].map(String) : payload["aud"] === undefined ? [] : [String(payload["aud"])];
+    if (aud && !auds.includes(aud)) mismatches.push({ claim: "aud", expected: aud, actual: auds.join(", ") || "—" });
+  }
+  return { valid, alg, mismatches };
 }

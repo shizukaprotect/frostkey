@@ -10,7 +10,10 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
-const PACKAGES = [{ name: "@noble/hashes", entries: ["argon2.js"], dir: "noble-hashes" }];
+const PACKAGES = [
+  { name: "@noble/hashes", entries: ["argon2.js", "scrypt.js", "hkdf.js", "hmac.js", "sha2.js"], dir: "noble-hashes" },
+  { name: "@noble/ciphers", entries: ["chacha.js"], dir: "noble-ciphers" },
+];
 
 const copied = [];
 for (const pkg of PACKAGES) {

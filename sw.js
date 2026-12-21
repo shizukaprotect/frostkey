@@ -5,8 +5,14 @@
 // live on the very next load) and the cache is refreshed; offline, or if the network takes more
 // than 4 seconds, the cached copy is served. Cross-origin requests (the opt-in breach check) are
 // never cached or touched.
+//
+// It also streams large downloads for browsers without the File System Access API (Firefox,
+// Safari): the page sends the output chunk by chunk over a MessageChannel and the worker answers
+// a request for dist/__download/<id> with a streaming response, so the file goes to disk as it is
+// produced instead of being held in memory. If the page aborts, the stream errors and the browser
+// discards the partial download.
 
-const CACHE = "frostkey-v1.5.0";
+const CACHE = "frostkey-v1.6.0";
 const NETWORK_TIMEOUT_MS = 4000;
 const SHELL = [
   "./",
@@ -19,6 +25,7 @@ const SHELL = [
   "dist/i18n.js",
   "dist/kdf.js",
   "dist/files.js",
+  "dist/age.js",
   "dist/kdf-worker.js",
   "dist/wordlists/en.js",
   "dist/wordlists/tr.js",
@@ -28,6 +35,44 @@ const SHELL = [
 ];
 
 const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
+
+/** @type {Map<string, { name: string, port: MessagePort }>} */
+const downloads = new Map();
+
+sw.addEventListener("message", (event) => {
+  const msg = event.data;
+  // "ping" messages need no answer: receiving them keeps the worker alive during a long download
+  if (msg && msg.type === "download" && typeof msg.id === "string" && /^[0-9a-f]{32}$/.test(msg.id) && event.ports[0]) {
+    const port = event.ports[0];
+    downloads.set(msg.id, { name: String(msg.name || "download"), port });
+    port.postMessage({ type: "ready" });
+  }
+});
+
+/** @param {{ name: string, port: MessagePort }} dl */
+function streamDownload({ name, port }) {
+  const stream = new ReadableStream({
+    start(controller) {
+      port.onmessage = (e) => {
+        const msg = e.data;
+        if (msg.type === "chunk") controller.enqueue(new Uint8Array(msg.data));
+        else if (msg.type === "end") { controller.close(); port.close(); }
+        else if (msg.type === "abort") { controller.error(new Error("aborted")); port.close(); }
+      };
+    },
+    pull() { port.postMessage({ type: "pull" }); },
+    cancel() { port.postMessage({ type: "cancel" }); port.close(); },
+  }, { highWaterMark: 4 });
+  const ascii = name.replace(/[^A-Za-z0-9._ -]/g, "_");
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "application/octet-stream",
+      "Content-Disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "sandbox",
+    },
+  });
+}
 
 sw.addEventListener("install", (event) => {
   event.waitUntil((async () => {
@@ -49,6 +94,13 @@ sw.addEventListener("activate", (event) => {
 sw.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET" || new URL(req.url).origin !== sw.location.origin) return;
+  const dl = /\/dist\/__download\/([0-9a-f]{32})$/.exec(new URL(req.url).pathname);
+  if (dl) {
+    const entry = downloads.get(dl[1] ?? "");
+    downloads.delete(dl[1] ?? "");
+    event.respondWith(entry ? streamDownload(entry) : new Response("Not found", { status: 404 }));
+    return;
+  }
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const ctrl = new AbortController();
