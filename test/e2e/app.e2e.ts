@@ -508,10 +508,11 @@ test("refuses to run inside a frame (clickjacking)", async () => {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(base.replace("localhost", "127.0.0.1") + "__framed.html");
   const frame = page.frameLocator("#f");
-  const outcome = await Promise.race([
-    frame.locator(".frame-notice").waitFor({ timeout: 10_000 }).then(() => "notice"),
-    page.waitForURL(base, { timeout: 10_000 }).then(() => "busted"),
-  ]).catch((e) => `neither: ${String(e).split("\n")[0]}; url ${page.url()}; errors ${errors.join(" / ")}`);
+  // each branch settles to a label, so the one that loses the race never rejects unhandled
+  const notice = frame.locator(".frame-notice").waitFor({ timeout: 10_000 }).then(() => "notice", () => null);
+  const busted = page.waitForURL(base, { timeout: 10_000 }).then(() => "busted", () => null);
+  const outcome = (await Promise.race([notice, busted])) ?? (await notice) ?? (await busted)
+    ?? `neither; url ${page.url()}; errors ${errors.join(" / ")}`;
   if (outcome === "notice") {
     // the usual result: the sandbox stops the frame from taking over the window
     assert.match((await frame.locator(".frame-notice p").textContent()) ?? "", /own tab/);
