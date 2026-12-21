@@ -88,6 +88,12 @@ test("breach check sends only a 5-character prefix, and only on click", async ()
   const { ctx, page, errors } = await open();
   const hits: string[] = [];
   await ctx.route("https://api.pwnedpasswords.com/**", async (route) => {
+    // the Add-Padding header makes the browser send a CORS preflight first; some engines let the
+    // test see it, so answer it the way the real API does
+    if (route.request().method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "Add-Padding", "access-control-allow-methods": "GET" } });
+      return;
+    }
     hits.push(route.request().url());
     await route.fulfill({ status: 200, body: "1E4C9B93F3F0682250B6CF8331B7EE68FD8:42\r\nAAAA:0", headers: { "access-control-allow-origin": "*" } });
   });
