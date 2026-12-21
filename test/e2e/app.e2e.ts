@@ -61,8 +61,11 @@ after(async () => {
 });
 
 /** New context + page; fails the test on any page error or console error, and on any request leaving localhost. */
-async function open(path = "", opts: Parameters<Browser["newContext"]>[0] = {}): Promise<{ ctx: BrowserContext; page: Page; errors: string[]; external: string[] }> {
+async function open(
+  path = "", opts: Parameters<Browser["newContext"]>[0] = {}, prepare?: (ctx: BrowserContext) => Promise<void>,
+): Promise<{ ctx: BrowserContext; page: Page; errors: string[]; external: string[] }> {
   const ctx = await browser.newContext({ acceptDownloads: true, locale: "en-US", ...opts });
+  await prepare?.(ctx);
   const errors: string[] = [];
   const external: string[] = [];
   ctx.on("request", (r) => { if (!r.url().startsWith(base) && !r.url().startsWith("blob:") && !r.url().startsWith("data:")) external.push(r.url()); });
@@ -526,8 +529,13 @@ let axePath: string | undefined;
 try { axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js"); } catch { /* not installed */ }
 test("axe-core finds no WCAG A/AA violations", { skip: !axePath && "axe-core is not installed" }, async () => {
   for (const locale of ["en-US", "tr-TR"]) {
-    // bypassCSP only lets the test inject axe; the app itself runs unchanged
-    const { ctx, page, errors } = await open("", { locale, bypassCSP: true });
+    // bypassCSP only lets the test inject axe. WebKit still applies the page's Trusted Types rule to
+    // axe's own DOM writes, so this test (about accessibility, not the CSP) gets the page without
+    // it; the Trusted Types test above checks the real policy in every engine.
+    const { ctx, page, errors } = await open("", { locale, bypassCSP: true, serviceWorkers: "block" }, (c) => c.route(base, async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, body: (await res.text()).replace("; require-trusted-types-for 'script'; trusted-types frostkey", "") });
+    }));
     await page.addScriptTag({ path: axePath! });
     for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "jwt"]) {
       await page.click(`#tab-${tab}`);
