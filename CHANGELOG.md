@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.8.1] — 2026-12-21
+
+Fixes from an internal security review of 1.8.0. No critical or high findings; nothing here was
+exploitable to read a password or plaintext.
+
+### Security
+- **CI supply chain:** every GitHub Action is pinned to a full commit SHA (Dependabot keeps them
+  current), dependencies install with `--ignore-scripts` in every job, and checkouts no longer
+  keep the token. The lockfile bot opens a pull request instead of pushing to `main`.
+- **Heavy key derivation asks first:** a file or payload whose KDF settings are far above
+  FrostKey's own (scrypt over 256 MiB, Argon2id over 64 MiB or four passes, PBKDF2 over 2M
+  iterations) needs a confirmation before decryption starts, so a crafted file cannot silently
+  freeze or crash a phone tab.
+- **JWT:** tokens with a `crit` header are refused (RFC 7515 §4.1.11). The certificate parser
+  rejects length bytes that run past the end of the data instead of misreading them.
+- **Trusted Types:** the CSP now requires them. The only policy accepts translation strings from
+  the source and same-origin script URLs; any other HTML or script sink throws.
+- **Clipboard:** copied passwords and passphrases are cleared from the clipboard after 45 seconds.
+- **Partial downloads:** if a streamed decryption fails part-way, the app says that an incomplete
+  file may be in the Downloads folder.
+- The age header MAC is compared in constant time.
+
 ## [1.8.0] — 2026-12-21
 
 ### Added

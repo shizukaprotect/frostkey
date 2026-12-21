@@ -402,6 +402,22 @@ test("Turkish interface: switch, translated output, remembered after reload", as
   await ctx.close();
 });
 
+test("Trusted Types: plain strings are refused at HTML sinks, translations still render", async () => {
+  const { ctx, page, errors } = await open();
+  const tt = await page.evaluate(() => "trustedTypes" in globalThis);
+  if (tt) {
+    // the CSP requires Trusted Types, so a raw string at innerHTML must throw
+    const blocked = await page.evaluate(() => { try { document.createElement("div").innerHTML = "<b>x</b>"; return false; } catch { return true; } });
+    assert.equal(blocked, true);
+  }
+  await page.click(".lang button[data-lang='tr']");
+  assert.match((await page.innerHTML("[data-i18n-html='genHint']")) ?? "", /<code>crypto\.getRandomValues<\/code>/);
+  await page.click(".lang button[data-lang='en']");
+  // the one deliberate violation above is reported on the console; anything else is a real error
+  assert.deepEqual(errors.filter((e) => !/requires .TrustedHTML. assignment/.test(e)), []);
+  await ctx.close();
+});
+
 test("Turkish is chosen automatically for Turkish browsers", async () => {
   const { ctx, page } = await open("", { locale: "tr-TR" });
   assert.equal(await page.textContent("h2"), "Şifre gücü");

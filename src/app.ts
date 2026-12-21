@@ -7,7 +7,8 @@ import {
 import { generatePassphrase, parseWordlist, MIN_WORDS_IN_LIST } from "./passphrase.ts";
 import { encryptStream, openEncrypted, blobSource, fileFormat, MAX_STREAM_BYTES } from "./files.ts";
 import { encryptAge, openAge, isAge, AGE_EXTENSION } from "./age.ts";
-import { useArgon2, useScrypt } from "./kdf.ts";
+import { useArgon2, useScrypt, useCostGuard, describeKdf } from "./kdf.ts";
+import { scriptURL } from "./trusted.ts";
 import { t, fmt, translateError, setLang, detectLang, lang, numberLocale, type Lang } from "./i18n.ts";
 
 const errText = (e: unknown): string => translateError((e as Error).message);
@@ -29,10 +30,16 @@ const li = (text: string): HTMLLIElement => Object.assign(document.createElement
 // ---------- language ----------
 setLang(detectLang());
 
+// ---------- heavy key derivation ----------
+// A file or payload picks its own KDF settings; ask before running ones far above FrostKey's own.
+useCostGuard((k) => window.confirm(t("heavyKdf", {
+  desc: k.id === "scrypt" ? `scrypt, ${Math.round(2 ** k.logN / 1024)} MiB` : describeKdf(k),
+})));
+
 // ---------- Argon2id in a Web Worker ----------
 // Falls back to the main thread (the default in kdf.ts) if workers are unavailable.
 try {
-  const worker = new Worker(new URL("./kdf-worker.js", import.meta.url), { type: "module" });
+  const worker = new Worker(scriptURL(new URL("./kdf-worker.js", import.meta.url)), { type: "module" });
   let nextId = 0;
   const waiting = new Map<number, { ok: (k: Uint8Array) => void; fail: (e: Error) => void }>();
   worker.onmessage = (e: MessageEvent<{ id: number; key?: Uint8Array; error?: string }>) => {
@@ -103,13 +110,36 @@ document.querySelector(".tabs")?.addEventListener("keydown", (ev) => {
 const initial = location.hash.slice(1);
 if (initial && document.querySelector(`.panel#${CSS.escape(initial)}`)) show(initial);
 
-async function copy(text: string, button?: HTMLElement): Promise<void> {
+// Secrets (generated passwords and passphrases) are wiped from the clipboard after a while, so
+// they do not linger there or in a clipboard history. The clipboard is only read back where the
+// browser already allows it without asking; otherwise it is cleared as long as FrostKey was the
+// last to copy. Browsers refuse clipboard writes from a page without focus, so a clear that comes
+// due in the background waits for the page to get focus back.
+const CLIP_CLEAR_S = 45;
+let clipSecret: string | null = null;
+let clipTimer: ReturnType<typeof setTimeout> | undefined;
+async function clearClipboard(): Promise<void> {
+  const secret = clipSecret;
+  if (!secret) return;
+  if (!document.hasFocus()) { window.addEventListener("focus", () => { void clearClipboard(); }, { once: true }); return; }
+  try {
+    const perm = await navigator.permissions?.query({ name: "clipboard-read" as PermissionName }).catch(() => null);
+    if (perm?.state === "granted" && (await navigator.clipboard.readText()) !== secret) { clipSecret = null; return; }
+    await navigator.clipboard.writeText("");
+    clipSecret = null;
+  } catch { /* clipboard blocked: nothing to clear we can reach */ }
+}
+
+async function copy(text: string, button?: HTMLElement, secret = false): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
+    clearTimeout(clipTimer);
+    clipSecret = secret && text ? text : null;
+    if (clipSecret) clipTimer = setTimeout(() => { void clearClipboard(); }, CLIP_CLEAR_S * 1000);
     if (button) {
       const prev = button.textContent;
-      button.textContent = t("copied");
-      setTimeout(() => { button.textContent = prev; }, 1200);
+      button.textContent = secret ? t("clipCleared", { s: CLIP_CLEAR_S }) : t("copied");
+      setTimeout(() => { button.textContent = prev; }, secret ? 3000 : 1200);
     }
   } catch { /* clipboard blocked: the text is still selectable */ }
 }
@@ -159,7 +189,7 @@ function generate(): void {
 genLen.addEventListener("input", () => { $("gen-len-v").textContent = genLen.value; generate(); });
 document.querySelectorAll<HTMLInputElement>(".checks input").forEach((c) => c.addEventListener("change", generate));
 $("gen-btn").addEventListener("click", generate);
-$("gen-copy").addEventListener("click", (e) => copy($("gen-out").textContent ?? "", e.currentTarget as HTMLElement));
+$("gen-copy").addEventListener("click", (e) => copy($("gen-out").textContent ?? "", e.currentTarget as HTMLElement, true));
 generate();
 
 // ---------- hash ----------
@@ -321,7 +351,14 @@ fileIn.addEventListener("change", () => pickFile(fileIn.files?.[0]));
 fileDrop.addEventListener("dragover", () => fileDrop.classList.add("over"));
 ["dragleave", "drop"].forEach((ev) => fileDrop.addEventListener(ev, () => fileDrop.classList.remove("over")));
 /** Where the output goes: straight to a file on disk where the browser allows it, otherwise a Blob. */
-interface Sink { add(part: Uint8Array<ArrayBuffer>): Promise<void>; size: number; finish(name: string): Promise<void>; abort(): Promise<void> }
+interface Sink {
+  add(part: Uint8Array<ArrayBuffer>): Promise<void>;
+  size: number;
+  finish(name: string): Promise<void>;
+  abort(): Promise<void>;
+  /** True when bytes already reached the Downloads folder, so an abort can leave a partial file. */
+  readonly partial?: boolean;
+}
 
 // Above this size, write to disk as we go if the browser can (desktop Chrome/Edge: File System
 // Access API). The browser writes to a temporary file and only replaces the target on close(),
@@ -393,6 +430,7 @@ async function streamSink(name: string): Promise<Sink | null> {
     },
     async finish() { port.postMessage({ type: "end" }); stop(); },
     async abort() { port.postMessage({ type: "abort" }); stop(); },
+    get partial() { return sink.size > 0; },
   };
   return sink;
 }
@@ -446,7 +484,9 @@ fileBtn.addEventListener("click", async () => {
     }
   } catch (e) {
     await sink.abort();
-    fileStatus(errText(e), false);
+    // each chunk is authenticated before it is written, so what reached the disk is genuine, but
+    // a streamed download cannot be taken back: tell the user the file there is incomplete
+    fileStatus(sink.partial ? `${errText(e)} ${t("filePartial")}` : errText(e), false);
   } finally {
     fileBtn.disabled = false;
   }
@@ -660,12 +700,12 @@ ppCount.addEventListener("input", () => {
 ppSearch.addEventListener("input", renderChips);
 $("pp-clear").addEventListener("click", () => { chosen.length = 0; renderChips(); makePassphrase(); });
 $("pp-btn").addEventListener("click", makePassphrase);
-$("pp-copy").addEventListener("click", (e) => copy($("pp-out").textContent ?? "", e.currentTarget as HTMLElement));
+$("pp-copy").addEventListener("click", (e) => copy($("pp-out").textContent ?? "", e.currentTarget as HTMLElement, true));
 
 // ---------- installable, offline app ----------
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   // check for a new service worker on every load, so fixes to sw.js itself arrive promptly
-  navigator.serviceWorker.register("./sw.js").then((r) => r.update()).catch(() => { /* the app still works online */ });
+  navigator.serviceWorker.register(scriptURL("./sw.js")).then((r) => r.update()).catch(() => { /* the app still works online */ });
 }
 interface InstallPromptEvent extends Event { prompt(): Promise<void> }
 let installEvent: InstallPromptEvent | null = null;

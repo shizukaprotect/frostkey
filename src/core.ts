@@ -1,7 +1,7 @@
 // FrostKey core: pure functions on top of the Web Crypto API.
 // Works unchanged in modern browsers and in Node.js >= 22 (globalThis.crypto).
 
-import { deriveAesKey, encodeKdf, decodeKdf, DEFAULT_KDF, KDF_BYTES, type Kdf } from "./kdf.ts";
+import { deriveAesKey, encodeKdf, decodeKdf, checkCost, DEFAULT_KDF, KDF_BYTES, type Kdf } from "./kdf.ts";
 import { estimate, type Dictionary } from "./strength.ts";
 export type { Dictionary } from "./strength.ts";
 
@@ -81,13 +81,16 @@ export async function decryptText(payload: string, password: string, legacyItera
   let key: CryptoKey, iv: Uint8Array<ArrayBuffer>, ct: Uint8Array<ArrayBuffer>, aad: Uint8Array<ArrayBuffer> | undefined;
   if (magic === "FK1") {
     if (blob.length < 16 + 12 + 16) throw new Error("payload is truncated");
+    await checkCost({ id: "pbkdf2", iterations: legacyIterations });
     key = await legacyKey(password, blob.slice(0, 16), legacyIterations);
     iv = blob.slice(16, 28);
     ct = blob.slice(28);
   } else {
     if (blob.length < TEXT_HEADER + 16) throw new Error("payload is truncated");
     aad = blob.slice(0, TEXT_HEADER);
-    key = await deriveAesKey(password, blob.slice(KDF_BYTES, KDF_BYTES + 16), decodeKdf(blob));
+    const kdf = decodeKdf(blob);
+    await checkCost(kdf);
+    key = await deriveAesKey(password, blob.slice(KDF_BYTES, KDF_BYTES + 16), kdf);
     iv = blob.slice(KDF_BYTES + 16, TEXT_HEADER);
     ct = blob.slice(TEXT_HEADER);
   }
@@ -161,6 +164,7 @@ export async function decryptFile(
   const header = blob.slice(0, FILE_HEADER);
   const iterations = new DataView(header.buffer).getUint32(4);
   if (iterations < MIN_ITER || iterations > MAX_ITER) throw new Error("unsupported key-derivation settings");
+  await checkCost({ id: "pbkdf2", iterations });
   const key = await legacyKey(password, header.slice(8, 24), iterations);
   let plain: Uint8Array<ArrayBuffer>;
   try {
@@ -446,7 +450,7 @@ function tlv(buf: Uint8Array, pos: number): { tag: number; start: number; end: n
   let start = pos + 2;
   if (len & 0x80) {
     const n = len & 0x7f;
-    if (n === 0 || n > 4) throw new Error("the certificate is malformed");
+    if (n === 0 || n > 4 || start + n > buf.length) throw new Error("the certificate is malformed");
     len = 0;
     for (let i = 0; i < n; i++) len = len * 256 + buf[start + i]!;
     start += n;
@@ -520,6 +524,9 @@ export async function verifyJwt(token: string, keyText: string, expect: JwtExpec
   const { header, payload } = decodeJwt(parts.join("."));
   const alg = String(header["alg"] ?? "");
   if (!alg || alg.toLowerCase() === "none") throw new Error("the token is unsigned (alg none)");
+  // RFC 7515 section 4.1.11: a token that lists critical extensions this verifier does not
+  // implement must be rejected. FrostKey implements none, so any "crit" is refused.
+  if (header["crit"] !== undefined) throw new Error("the token has critical header extensions (crit) that FrostKey does not support");
   const data = enc.encode(`${parts[0]}.${parts[1]}`);
   let sig: Uint8Array<ArrayBuffer>;
   try { sig = fromBase64Url(parts[2]!); } catch { return { valid: false, alg, mismatches: [] }; }

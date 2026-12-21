@@ -16,7 +16,7 @@ import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { deriveScrypt } from "./kdf.ts";
+import { deriveScrypt, checkCost } from "./kdf.ts";
 import type { ByteSource } from "./files.ts";
 
 const enc = new TextEncoder();
@@ -133,6 +133,14 @@ export interface OpenedAge {
 
 interface Stanza { args: string[]; body: Uint8Array<ArrayBuffer> }
 
+/** Compares two byte strings in time that depends only on their length. */
+export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i]! ^ b[i]!;
+  return diff === 0;
+}
+
 function parseHeader(text: string): { stanzas: Stanza[]; macInput: string; mac: Uint8Array; length: number } {
   if (!text.startsWith(VERSION_LINE)) throw new Error("not an age file");
   let pos = VERSION_LINE.length;
@@ -183,6 +191,7 @@ export async function openAge(src: ByteSource, password: string): Promise<Opened
   const logN = Number(logText);
   if (salt.length !== 16 || scrypts[0]!.body.length !== 32) throw new Error("age header is malformed");
   if (logN > AGE_MAX_LOG_N) throw new Error(`age file needs too much memory (log2 N = ${logN})`);
+  await checkCost({ id: "scrypt", logN });
 
   const wrapKey = await deriveScrypt(password, scryptSalt(salt), logN);
   let fileKey: Uint8Array;
@@ -194,7 +203,7 @@ export async function openAge(src: ByteSource, password: string): Promise<Opened
     wrapKey.fill(0);
   }
   const expected = hmac(sha256, headerKey(fileKey), enc.encode(macInput));
-  if (expected.length !== mac.length || expected.some((b, i) => b !== mac[i])) throw new Error("wrong password or tampered file");
+  if (!constantTimeEqual(expected, mac)) throw new Error("wrong password or tampered file");
 
   const payloadStart = length + NONCE;
   const payloadLen = src.size - payloadStart;

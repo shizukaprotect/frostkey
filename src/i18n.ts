@@ -4,6 +4,8 @@
 // (status lines, warnings, units) has both languages below. Strings marked for data-i18n-html are
 // trusted constants from this file, never user input.
 
+import { staticHTML } from "./trusted.ts";
+
 export type Lang = "en" | "tr";
 type Params = Record<string, string | number>;
 
@@ -117,6 +119,9 @@ const DYN = {
     decDone: "Decrypted and authenticated.",
     fileTooBig: "Files up to 4 GB are supported.",
     fileCancelled: "Cancelled: no file was saved.",
+    filePartial: "Part of the file may already be in your Downloads folder. It is incomplete: delete it.",
+    heavyKdf: "This file asks for unusually heavy key derivation ({desc}). It may take a long time and can crash the tab on a phone. Continue?",
+    clipCleared: "Copied. The clipboard is cleared in {s} s.",
     pwCleared: "Passwords and keys were cleared after {min} minutes in the background.",
     fileMemory: "This browser keeps the result in memory until it is saved; on phones very large files may fail. Chrome, Edge and Firefox write straight to disk.",
     encrypting: "Encrypting… {pct}%",
@@ -184,6 +189,9 @@ const DYN = {
     decDone: "Çözüldü ve doğrulandı.",
     fileTooBig: "4 GB'a kadar dosyalar desteklenir.",
     fileCancelled: "İptal edildi: dosya kaydedilmedi.",
+    filePartial: "Dosyanın bir kısmı İndirilenler klasörüne yazılmış olabilir. O dosya eksik: silin.",
+    heavyKdf: "Bu dosya alışılmadık derecede ağır anahtar türetme istiyor ({desc}). Uzun sürebilir ve telefonda sekmeyi çökertebilir. Devam edilsin mi?",
+    clipCleared: "Kopyalandı. Pano {s} sn sonra temizlenecek.",
     pwCleared: "Sayfa {min} dakika arka planda kaldığı için parolalar ve anahtarlar silindi.",
     fileMemory: "Bu tarayıcı sonucu kaydedene kadar bellekte tutar; telefonlarda çok büyük dosyalar başarısız olabilir. Chrome, Edge ve Firefox doğrudan diske yazar.",
     encrypting: "Şifreleniyor… %{pct}",
@@ -266,6 +274,8 @@ const ERRORS_TR: [RegExp, string][] = [
   [/^the JWK is not valid JSON$/, "JWK geçerli JSON değil."],
   [/^refusing to check an HS token with a public key \(algorithm confusion\)$/, "HS token'ı açık anahtarla kontrol edilmez (algoritma karışıklığı saldırısı)."],
   [/^(\S+) needs a public key, not a secret$/, "$1 gizli anahtar değil, açık anahtar ister."],
+  [/^the token has critical header extensions \(crit\) that FrostKey does not support$/, "Token'da FrostKey'in desteklemediği kritik başlık uzantıları (crit) var; doğrulanmadı."],
+  [/^cancelled: the key-derivation settings are too heavy$/, "İptal edildi: anahtar türetme ayarları çok ağır."],
   [/^unsupported algorithm: (.+)$/, "Desteklenmeyen algoritma: $1"],
   [/^the certificate is malformed$/, "Sertifika bozuk."],
   [/^the token has no kid, so paste a single key instead of a JWKS$/, "Token'da kid yok; JWKS yerine tek bir anahtar yapıştır."],
@@ -310,7 +320,7 @@ export function translateError(message: string): string {
 export function applyStatic(root: ParentNode = document): void {
   const attrs: [string, (el: HTMLElement, v: string) => void, (el: HTMLElement) => string][] = [
     ["data-i18n", (el, v) => { el.textContent = v; }, (el) => el.textContent ?? ""],
-    ["data-i18n-html", (el, v) => { el.innerHTML = v; }, (el) => el.innerHTML],
+    ["data-i18n-html", (el, v) => { el.innerHTML = staticHTML(v); }, (el) => el.innerHTML],
     ["data-i18n-placeholder", (el, v) => el.setAttribute("placeholder", v), (el) => el.getAttribute("placeholder") ?? ""],
     ["data-i18n-title", (el, v) => el.setAttribute("title", v), (el) => el.getAttribute("title") ?? ""],
     ["data-i18n-aria-label", (el, v) => el.setAttribute("aria-label", v), (el) => el.getAttribute("aria-label") ?? ""],

@@ -38,6 +38,28 @@ let scryptImpl: ScryptFn = async (password, salt, logN) => scryptSync(password, 
 export function useScrypt(fn: ScryptFn): void {
   scryptImpl = fn;
 }
+// ---------- cost guard ----------
+// A file or payload chooses its own key-derivation settings. The limits above keep them bounded,
+// but the upper end (1 GiB of scrypt memory, 256 MiB x 10 Argon2id passes) can still freeze or
+// crash a phone tab. Before deriving a key with settings well above what FrostKey itself writes,
+// decryption asks this guard; the app shows a confirmation, tests and Node allow everything.
+export type CostSettings = Kdf | { id: "scrypt"; logN: number };
+export type CostGuard = (settings: CostSettings) => boolean | Promise<boolean>;
+let costGuard: CostGuard = () => true;
+export function useCostGuard(fn: CostGuard): void {
+  costGuard = fn;
+}
+/** True when the settings cost clearly more than FrostKey's own defaults. */
+export function isHeavy(k: CostSettings): boolean {
+  if (k.id === "scrypt") return k.logN > 18; // age CLI default, 256 MiB
+  if (k.id === "pbkdf2") return k.iterations > 2_000_000;
+  return k.m > 65_536 || k.t > 4 || k.m * k.t > 4 * 65_536; // above 64 MiB or four passes
+}
+/** Throws a "cancelled" error when the settings are heavy and the guard says no. */
+export async function checkCost(k: CostSettings): Promise<void> {
+  if (isHeavy(k) && !(await costGuard(k))) throw new Error("cancelled: the key-derivation settings are too heavy");
+}
+
 export async function deriveScrypt(password: string, salt: Uint8Array, logN: number): Promise<Uint8Array> {
   const pw = new TextEncoder().encode(password);
   try {

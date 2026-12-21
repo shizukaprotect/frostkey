@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- Nothing leaves the page except the opt-in breach check (5 hex chars of a SHA-1) to api.pwnedpasswords.com. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.pwnedpasswords.com; form-action 'none'; base-uri 'none'">
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.pwnedpasswords.com; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types frostkey">
   <meta name="referrer" content="no-referrer">
   <title>FrostKey — client-side crypto toolkit</title>
   <meta name="description" content="Password strength, password generator, hashing, AES-256-GCM text encryption and JWT inspection. Runs entirely in your browser.">
@@ -243,7 +243,7 @@ Frostkey</pre>
     </section>
   </main>
 
-  <footer><span id="version" translate="no">v1.8.0</span> · <a href="SHA256SUMS" data-i18n="checksums">checksums</a> · MIT · <a href="https://github.com/shizukaprotect/frostkey" data-i18n="source">source</a> · <span data-i18n="by">by</span> <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
+  <footer><span id="version" translate="no">v1.8.1</span> · <a href="SHA256SUMS" data-i18n="checksums">checksums</a> · MIT · <a href="https://github.com/shizukaprotect/frostkey" data-i18n="source">source</a> · <span data-i18n="by">by</span> <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
   <script type="module" src="dist/boot.js"></script>
   <noscript><p class="frame-notice">FrostKey needs JavaScript. / FrostKey JavaScript gerektirir.</p></noscript>
 </body>

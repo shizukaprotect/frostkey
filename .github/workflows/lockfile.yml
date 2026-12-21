@@ -1,7 +1,8 @@
 name: lockfile
 
 # Keeps package-lock.json in step with package.json, so CI installs exactly the same versions
-# every time (`npm ci`). Runs when package.json changes on main, or by hand.
+# every time (`npm ci`). Runs when package.json changes on main, or by hand. The new lockfile is
+# proposed as a pull request, never pushed to main, so a person reviews every resolved version.
 on:
   push:
     branches: [main]
@@ -10,22 +11,30 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   lock:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       - name: Resolve dependencies (no install scripts)
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Commit the lockfile if it changed
+      - name: Open a pull request if the lockfile changed
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git add package-lock.json
           if git diff --cached --quiet; then echo "lockfile up to date"; exit 0; fi
+          branch="bot/lockfile-${GITHUB_SHA::7}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
           git commit -m "build: update package-lock.json"
-          git push
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --title "build: update package-lock.json" \
+            --body "package.json changed in ${GITHUB_SHA::7}; this is the lockfile npm resolved for it. Review the versions before merging." \
+            || echo "::warning title=lockfile::Branch $branch pushed, but the pull request could not be opened. Allow GitHub Actions to create pull requests (Settings > Actions > General) or open it by hand."

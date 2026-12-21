@@ -11,7 +11,7 @@
 // chunks from being reordered or swapped between files, and the flag on the final chunk stops
 // truncation. Legacy FKF1 files (whole file in one GCM message) still decrypt.
 
-import { deriveAesKey, encodeKdf, decodeKdf, DEFAULT_KDF, KDF_BYTES, type Kdf } from "./kdf.ts";
+import { deriveAesKey, encodeKdf, decodeKdf, checkCost, DEFAULT_KDF, KDF_BYTES, type Kdf } from "./kdf.ts";
 import { decryptFile as decryptLegacy, safeFileName, PBKDF2_ITERATIONS } from "./core.ts";
 
 const MAGIC2 = new TextEncoder().encode("FKF2");
@@ -126,6 +126,7 @@ export async function openEncrypted(src: ByteSource, password: string, legacyIte
   const prefix = head.slice(4 + KDF_BYTES + 16, 4 + KDF_BYTES + 23);
   const chunkSize = new DataView(head.buffer).getUint32(4 + KDF_BYTES + 23);
   if (chunkSize < CHUNK_MIN || chunkSize > CHUNK_MAX) throw new Error("file is corrupted");
+  await checkCost(kdf);
   const key = await deriveAesKey(password, salt, kdf);
   const open = async (index: number, last: boolean, data: Uint8Array<ArrayBuffer>, what: string): Promise<Uint8Array<ArrayBuffer>> => {
     try {
