@@ -8,6 +8,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square)
 ![Runtime dependency](https://img.shields.io/badge/runtime%20dependency-%40noble%2Fhashes-8b7bff?style=flat-square)
 ![License MIT](https://img.shields.io/badge/license-MIT-40c9b4?style=flat-square)
+[![secrets](https://github.com/shizukaprotect/frostkey/actions/workflows/secrets.yml/badge.svg)](https://github.com/shizukaprotect/frostkey/actions/workflows/secrets.yml)
 
 ### [Open the live app →](https://shizukaprotect.github.io/frostkey/)
 
@@ -112,6 +113,11 @@ npm run verify-live      # compares every live file with your own build
 
 For the strongest guarantee, run your own copy: `npm run site` produces the same folder, which works
 from any static server and offline.
+
+Every push and pull request is also scanned for leaked keys and tokens, in the files and in the
+whole git history, by [hushhound](https://github.com/shizukaprotect/hushhound)
+([`secrets.yml`](.github/workflows/secrets.yml)): a medium or high finding fails the build, and
+findings appear as annotations on the pull request.
 
 <details>
 <summary><b>Formats</b></summary>
