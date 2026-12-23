@@ -176,4 +176,7 @@ test/reference/         independent Argon2 + BLAKE2b to cross-check @noble/hashe
 
 MIT. See [LICENSE](LICENSE). The English word list is the
 [EFF Large Wordlist](https://www.eff.org/dice) by the Electronic Frontier Foundation, used under
-[CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) (four hyphenated words removed).
+[CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) (four hyphenated words removed). The live site also ships
+[`@noble/hashes`](https://github.com/paulmillr/noble-hashes) and
+[`@noble/ciphers`](https://github.com/paulmillr/noble-ciphers) by Paul Miller (MIT), each with its
+license file.
