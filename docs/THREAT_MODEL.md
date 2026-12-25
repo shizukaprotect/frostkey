@@ -50,6 +50,7 @@ privately (see [SECURITY.md](../SECURITY.md)).
 | Randomness | `src/core.ts` (`generatePassword`), `src/passphrase.ts` | Rejection sampling, no modulo bias |
 | JWT | `src/core.ts` (`verifyJwt`) | Algorithm confusion, strict base64url, which key is picked |
 | Public keys | `src/keys.ts` | Key parsing (PEM, PKCS#1, certificates, JWK, JWKS) and the checks for weak keys; shared by the JWT and key check tabs |
+| Self-test | `src/selftest.ts` | Known answers and their sources, what counts as a refusal. It finds a broken browser or build, not a dishonest copy of the page |
 | Service worker | `sw.js` | What is cached, streamed downloads, cross-origin requests left alone |
 | Page boot | `src/boot.ts`, `index.html` (CSP), `src/trusted.ts` | Frame check, CSP directives, Trusted Types policy |
 

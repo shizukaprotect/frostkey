@@ -42,6 +42,7 @@
     <button role="tab" id="tab-encrypt" aria-controls="encrypt" tabindex="-1" aria-selected="false" data-tab="encrypt" data-i18n="tabEncrypt">Encrypt</button>
     <button role="tab" id="tab-jwt" aria-controls="jwt" tabindex="-1" aria-selected="false" data-tab="jwt">JWT</button>
     <button role="tab" id="tab-key" aria-controls="key" tabindex="-1" aria-selected="false" data-tab="key" data-i18n="tabKey">Key check</button>
+    <button role="tab" id="tab-selftest" aria-controls="selftest" tabindex="-1" aria-selected="false" data-tab="selftest" data-i18n="tabSelftest">Self-test</button>
   </nav>
 
   <main>
@@ -253,6 +254,17 @@ Frostkey</pre>
       </div>
       <div id="key-out" class="keys"></div>
       <p class="hint" data-i18n="keyLimits">Passing means that no known problem was found, not that the key is safe: a public key cannot show how its private key was made or who has a copy. Certificates are read only for their key; expiry and issuer are not checked.</p>
+    </section>
+
+    <section id="selftest" class="panel" role="tabpanel" aria-labelledby="tab-selftest" tabindex="0" hidden>
+      <h2 data-i18n="stTitle">Self-test</h2>
+      <p class="hint" data-i18n="stHint">Runs the cryptography in this browser against answers published in standards, then damages FrostKey's own encrypted text and files in many ways and expects every copy to be refused. Takes a few seconds and sends nothing.</p>
+      <div class="row">
+        <button id="st-btn" data-i18n="stRun">Run the self-test</button>
+        <p id="st-status" class="status" role="status"></p>
+      </div>
+      <div id="st-out" class="selftest"></div>
+      <p class="hint" data-i18n="stLimits">This finds a broken browser or a bad build. It cannot find a dishonest copy of FrostKey, which could show the same ticks; compare the checksums for that.</p>
     </section>
   </main>
 

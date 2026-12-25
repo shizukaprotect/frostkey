@@ -368,6 +368,12 @@ async function checkKeys(page: Page, text: string): Promise<string> {
   await page.waitForFunction(() => document.getElementById("key-status")?.textContent);
   return (await page.textContent("#key-status"))!;
 }
+async function selfTest(page: Page): Promise<string[]> {
+  await page.click("#st-btn");
+  await page.waitForFunction(() => document.querySelector("#st-out li") && !(document.getElementById("st-btn") as HTMLButtonElement).disabled, null, { timeout: 120_000 });
+  return page.locator("#st-out li").allInnerTexts();
+}
+
 test("key check: type, fingerprint and problems; private keys are refused", async () => {
   const { ctx, page, errors, external } = await open("#key");
   const { generateKeyPairSync, createHash } = await import("node:crypto");
@@ -390,6 +396,27 @@ test("key check: type, fingerprint and problems; private keys are refused", asyn
   await page.click(".lang button[data-lang='tr']"); // the verdict is translated in place
   assert.match((await page.textContent("#key-status"))!, /3 anahtar denetlendi, 1 tanesi sorunlu/);
   assert.match((await page.textContent("#key-out"))!, /eğrisinin üzerinde değil/);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
+  await ctx.close();
+});
+
+test("self-test: nothing fails in this browser, and the page stays responsive", async () => {
+  const { ctx, page, errors, external } = await open("#selftest");
+  await page.evaluate(() => {
+    const w = window as unknown as { __ticks: number };
+    w.__ticks = 0;
+    setInterval(() => { w.__ticks++; }, 20);
+  });
+  const rows = await selfTest(page);
+  // a browser may lack an algorithm (Ed25519 is recent), but whatever it has must be right
+  assert.deepEqual(rows.filter((r) => !/^(pass|not supported)/.test(r)), []);
+  assert.ok(rows.length >= 30, String(rows.length));
+  assert.ok(rows.filter((r) => r.startsWith("not supported")).length <= 1, rows.join(" / "));
+  assert.match((await page.textContent("#st-status"))!, /checks passed/);
+  assert.ok(await page.evaluate(() => (window as unknown as { __ticks: number }).__ticks) > 5, "timers ran during the test");
+  await page.click(".lang button[data-lang='tr']");
+  assert.match((await page.textContent("#st-status"))!, /sınama/);
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
   await ctx.close();
@@ -474,12 +501,15 @@ test("fits a phone screen without sideways scrolling", async () => {
   await ctx.close();
 });
 
-test("key check results fit a phone screen in both languages", async () => {
+test("key check and self-test results fit a phone screen in both languages", async () => {
   for (const locale of ["en-US", "tr-TR"]) {
     const { ctx, page, errors } = await open("#key", { viewport: { width: 390, height: 780 }, locale });
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     await checkKeys(page, MIXED_JWKS);
     assert.ok((await overflow()) <= 0, `${locale}: key check is ${await overflow()}px too wide`);
+    await page.click("#tab-selftest");
+    await selfTest(page);
+    assert.ok((await overflow()) <= 0, `${locale}: self-test is ${await overflow()}px too wide`);
     assert.deepEqual(errors, []);
     await ctx.close();
   }
@@ -493,13 +523,13 @@ test("keyboard: tabs follow the WAI-ARIA pattern", async () => {
   assert.ok(await page.isVisible("#generate"));
   assert.equal(await page.getAttribute("#tab-strength", "tabindex"), "-1");
   await page.keyboard.press("End");
-  assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-key");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-selftest");
   await page.keyboard.press("ArrowRight"); // wraps around
   assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-strength");
   await page.keyboard.press("ArrowLeft");
-  assert.equal(await page.getAttribute("#tab-key", "aria-selected"), "true");
+  assert.equal(await page.getAttribute("#tab-selftest", "aria-selected"), "true");
   await page.keyboard.press("Tab"); // leaves the tab list into the panel
-  assert.equal(await page.evaluate(() => document.activeElement?.id), "key");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "selftest");
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -507,10 +537,11 @@ test("keyboard: tabs follow the WAI-ARIA pattern", async () => {
 test("accessibility: every field has a name and text meets WCAG AA contrast", async () => {
   for (const lang of ["en", "tr"] as const) {
     const { ctx, page, errors } = await open("", { locale: lang === "tr" ? "tr-TR" : "en-US" });
-    for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "jwt", "key"]) {
+    for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "jwt", "key", "selftest"]) {
       await page.click(`#tab-${tab}`);
       if (tab === "passphrase") await page.click("#pp-no").catch(() => {});
       if (tab === "key") await checkKeys(page, MIXED_JWKS);
+      if (tab === "selftest") await selfTest(page);
       const problems = await page.evaluate(() => {
         const out: string[] = [];
         const rgb = (c: string): number[] => (c.match(/[\d.]+/g) ?? []).map(Number);
@@ -589,10 +620,11 @@ test("axe-core finds no WCAG A/AA violations", { skip: !axePath && "axe-core is 
       await route.fulfill({ response: res, body: (await res.text()).replace("; require-trusted-types-for 'script'; trusted-types frostkey", "") });
     }));
     await page.addScriptTag({ path: axePath! });
-    for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "jwt", "key"]) {
+    for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "jwt", "key", "selftest"]) {
       await page.click(`#tab-${tab}`);
       if (tab === "passphrase") await page.click("#pp-no").catch(() => {});
       if (tab === "key") await checkKeys(page, MIXED_JWKS);
+      if (tab === "selftest") await selfTest(page);
       const violations = await page.evaluate(async () => {
         const axe = (window as unknown as { axe: { run(ctx: Document, o: object): Promise<{ violations: { id: string; impact: string; nodes: { target: string[] }[] }[] }> } }).axe;
         const r = await axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } });

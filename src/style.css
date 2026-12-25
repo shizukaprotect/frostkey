@@ -76,14 +76,20 @@ a { color: var(--ice); }
   .row { flex-wrap: wrap; }
 }
 
-.keys { display: grid; gap: 16px; min-width: 0; }
-.keys:empty { display: none; }
+.keys, .selftest { display: grid; gap: 16px; min-width: 0; }
+.keys:empty, .selftest:empty { display: none; }
 .key { display: grid; gap: 10px; min-width: 0; border-top: 1px solid var(--seam); padding-top: 14px; }
-.key h3 { margin: 0; overflow-wrap: anywhere; }
+.key h3, .selftest h3 { margin: 0; overflow-wrap: anywhere; }
 .key h3 { text-transform: none; letter-spacing: 0; } /* a kid is case-sensitive */
-.keys + .hint { margin-top: 0; }
+.keys + .hint, .selftest + .hint { margin-top: 0; }
 .key .hashes td:first-child { white-space: normal; width: 130px; }
 .notes .bad { color: var(--red); }
+.results { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14px; }
+.results li { display: grid; grid-template-columns: 104px 1fr; gap: 2px 10px; padding: 7px 0; border-top: 1px solid var(--seam); }
+.results b { font: 600 13px/1.6 var(--mono); }
+.results span { min-width: 0; overflow-wrap: anywhere; }
+.results small { color: var(--dim); font-size: 13px; }
+.results .pass { color: var(--teal); } .results .fail { color: var(--red); } .results .unsupported { color: var(--amber); }
 
 .sub { border-top: 1px solid var(--seam); padding-top: 16px; display: grid; gap: 12px; }
 .sub h3 { margin: 0; }

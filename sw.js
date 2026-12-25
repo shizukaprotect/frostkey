@@ -23,6 +23,7 @@ const SHELL = [
   "dist/core.js",
   "dist/bytes.js",
   "dist/keys.js",
+  "dist/selftest.js",
   "dist/passphrase.js",
   "dist/i18n.js",
   "dist/kdf.js",

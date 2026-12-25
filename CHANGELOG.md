@@ -8,6 +8,8 @@
   exponents, ROCA, a modulus with a small factor, two equal or very close primes, points that are off
   their curve or of tiny order, and an `alg`, `use` or `key_ops` that does not fit. Private keys are
   refused. Passing means that no known problem was found, not that a key is safe.
+- **Self-test tab.** Checks every primitive against published answers (RFC and NIST) in the browser
+  you use, and that wrong passwords and damaged text, `.fkey` and `.age` files are refused.
 - Tests that change every byte and cut at every length of encrypted text and files.
 
 ### Security

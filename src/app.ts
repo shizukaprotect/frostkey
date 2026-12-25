@@ -8,6 +8,7 @@ import { generatePassphrase, parseWordlist, MIN_WORDS_IN_LIST } from "./passphra
 import { encryptStream, openEncrypted, blobSource, fileFormat, MAX_STREAM_BYTES } from "./files.ts";
 import { encryptAge, openAge, isAge, AGE_EXTENSION } from "./age.ts";
 import { inspectKeys, MAX_KEYS, type KeyResult } from "./keys.ts";
+import type { Outcome, SelfCheck } from "./selftest.ts";
 import { useArgon2, useScrypt, useCostGuard, describeKdf } from "./kdf.ts";
 import { scriptURL } from "./trusted.ts";
 import { t, fmt, translateError, setLang, detectLang, lang, numberLocale, type Lang } from "./i18n.ts";
@@ -565,6 +566,60 @@ $("key-btn").addEventListener("click", async () => {
 });
 keyIn.addEventListener("input", () => { keyRun++; keyResult = null; renderKeys(); });
 
+// ---------- self-test ----------
+const stBtn = $<HTMLButtonElement>("st-btn");
+let stChecks: readonly SelfCheck[] = [];
+let stOutcomes: Outcome[] = [];
+
+function outcomeRow(check: SelfCheck, o: Outcome): HTMLLIElement {
+  const row = document.createElement("li");
+  const body = Object.assign(document.createElement("span"), { textContent: check.name ?? t(`st.${check.check!}`) });
+  const extra = o.reason ? t(`st.reason.${o.reason}`, { detail: o.detail ?? "" }) : check.name ? check.source ?? t("st.fresh") : "";
+  if (extra) body.append(document.createElement("br"), Object.assign(document.createElement("small"), { textContent: extra }));
+  row.append(Object.assign(document.createElement("b"), { className: o.state, textContent: t(`st.${o.state}`) }), body);
+  return row;
+}
+function renderSelfTest(): void {
+  const n = stChecks.length, done = stOutcomes.length;
+  const count = (state: Outcome["state"]): number => stOutcomes.filter((o) => o.state === state).length;
+  const failed = count("fail"), missing = count("unsupported");
+  const status = $("st-status");
+  if (!n) return;
+  status.className = failed ? "status err" : done === n ? "status ok" : "status";
+  const text = done < n ? t("stRunning", { n })
+    : failed ? t("stFailed", { k: failed, n })
+    : missing ? t("stPassedBut", { n: n - missing, k: missing })
+    : t("stPassed", { n });
+  if (status.textContent !== text) status.textContent = text; // screen readers announce every write
+  const groups = [...new Set(stChecks.slice(0, done).map((c) => c.group))].map((group) => {
+    const box = document.createElement("div");
+    const list = Object.assign(document.createElement("ul"), { className: "results" });
+    list.append(...stOutcomes.flatMap((o, i) => (stChecks[i]!.group === group ? [outcomeRow(stChecks[i]!, o)] : [])));
+    box.append(Object.assign(document.createElement("h3"), { textContent: t(`st.group.${group}`) }), list);
+    return box;
+  });
+  $("st-out").replaceChildren(...groups);
+}
+stBtn.addEventListener("click", async () => {
+  stBtn.disabled = true;
+  try {
+    const { SELF_CHECKS, runCheck } = await import("./selftest.ts"); // loaded on first use
+    stChecks = SELF_CHECKS;
+    stOutcomes = [];
+    renderSelfTest();
+    for (const check of SELF_CHECKS) {
+      await new Promise((ok) => setTimeout(ok, 0)); // let the page paint and answer clicks
+      stOutcomes.push(await runCheck(check));
+      renderSelfTest();
+    }
+  } catch (e) {
+    $("st-status").textContent = errText(e);
+    $("st-status").className = "status err";
+  } finally {
+    stBtn.disabled = false;
+  }
+});
+
 // ---------- breach check ----------
 const pwnedBtn = $<HTMLButtonElement>("pwned-btn");
 const pwnedOut = $("pwned-out");
@@ -809,6 +864,7 @@ langButtons.forEach((b) => b.addEventListener("click", () => {
   pwnedOut.textContent = "";
   jwtIn.dispatchEvent(new Event("input"));
   renderKeys();
+  renderSelfTest();
   renderHashes(hashIn.value);
   if (picked) fileBtn.textContent = picked.encrypted ? t("decDownload") : t("encDownload");
   if (words.length) { renderSource(); renderChips(); renderPpStats(); }

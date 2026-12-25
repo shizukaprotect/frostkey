@@ -71,6 +71,10 @@ export async function deriveScrypt(password: string, salt: Uint8Array, logN: num
   }
 }
 
+/** Argon2id through whatever implementation the app installed (see `useArgon2`), for the self-test. */
+export const deriveArgon2 = (password: Uint8Array, salt: Uint8Array, params: { m: number; t: number; p: number }): Promise<Uint8Array> =>
+  argon2Impl(password, salt, params);
+
 export function encodeKdf(kdf: Kdf): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(KDF_BYTES);
   const v = new DataView(out.buffer);
