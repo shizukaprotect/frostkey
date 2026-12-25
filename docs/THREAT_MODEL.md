@@ -23,6 +23,7 @@ privately (see [SECURITY.md](../SECURITY.md)).
 | A network attacker | Read or change traffic | HTTPS (GitHub Pages); the CSP allows no other origin except the breach-check API |
 | The breach-check API | Learn which password you checked | k-anonymity: it sees 5 of 40 hex characters and answers with hundreds of candidates, padded |
 | A forged or confused JWT | `alg: none`, HS256 signed with a public key, unknown `crit` extensions | All refused (`verifyJwt` in `src/core.ts`) |
+| A weak or broken public key | Anyone can forge for it: exponent 1, a point of tiny order, a modulus that is easy to factor | Refused or flagged (`src/keys.ts`); an unknown weakness is not found |
 | Injected markup or script | Reach an HTML or script sink with attacker text | The CSP requires Trusted Types; the one policy (`src/trusted.ts`) accepts only translation strings and same-origin script URLs |
 | A compromised build dependency or Action | Run code in CI and change the published site | Actions pinned to commit SHAs, installs with `--ignore-scripts`, lockfile changes go through a pull request |
 
@@ -47,9 +48,12 @@ privately (see [SECURITY.md](../SECURITY.md)).
 | age v1 | `src/age.ts` | Header parsing (base64 strictness, stanza rules, MAC), payload chunking, empty last chunk |
 | Key derivation | `src/kdf.ts`, `src/kdf-worker.ts` | Bounds, encoding, worker message handling |
 | Randomness | `src/core.ts` (`generatePassword`), `src/passphrase.ts` | Rejection sampling, no modulo bias |
-| JWT | `src/core.ts` (`verifyJwt`) | Algorithm confusion, key parsing (PEM, PKCS#1, certificates, JWKS) |
+| JWT | `src/core.ts` (`verifyJwt`) | Algorithm confusion, strict base64url, which key is picked |
+| Public keys | `src/keys.ts` | Key parsing (PEM, PKCS#1, certificates, JWK, JWKS) and the checks for weak keys; shared by the JWT and key check tabs |
+| Self-test | `src/selftest.ts` | Known answers and their sources, what counts as a refusal. It finds a broken browser or build, not a dishonest copy of the page |
 | Service worker | `sw.js` | What is cached, streamed downloads, cross-origin requests left alone |
 | Page boot | `src/boot.ts`, `index.html` (CSP), `src/trusted.ts` | Frame check, CSP directives, Trusted Types policy |
 
 Test vectors and fixtures: RFC 9106 (Argon2), files made by the age CLI and openssl in
-`test/fixtures/`, cross-checks against an independent Argon2 in `test/reference/`.
+`test/fixtures/`, cross-checks against an independent Argon2 in `test/reference/`, and systematic damage to every
+format in `test/negative.test.ts`.

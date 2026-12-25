@@ -3,7 +3,10 @@
 
 import { deriveAesKey, encodeKdf, decodeKdf, checkCost, DEFAULT_KDF, KDF_BYTES, type Kdf } from "./kdf.ts";
 import { estimate, type Dictionary } from "./strength.ts";
+import { fromBase64, fromBase64Url, strictBase64Url, toBase64, toHex } from "./bytes.ts";
+import { isUsableExponent, okpFlaw, parseKey, rsaFlaws } from "./keys.ts";
 export type { Dictionary } from "./strength.ts";
+export { isRoca } from "./keys.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -12,28 +15,7 @@ export const PBKDF2_ITERATIONS = 600_000; // OWASP 2023 recommendation for PBKDF
 
 // ---------- encoding helpers ----------
 
-export function toHex(buf: ArrayBuffer | Uint8Array): string {
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-export function toBase64(buf: ArrayBuffer | Uint8Array): string {
-  let s = "";
-  for (const b of new Uint8Array(buf)) s += String.fromCharCode(b);
-  return btoa(s);
-}
-
-export function fromBase64(str: string): Uint8Array<ArrayBuffer> {
-  const s = atob(str);
-  const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-  return out;
-}
-
-export function fromBase64Url(str: string): Uint8Array<ArrayBuffer> {
-  let s = str.replace(/-/g, "+").replace(/_/g, "/");
-  while (s.length % 4) s += "=";
-  return fromBase64(s);
-}
+export { toHex, toBase64, fromBase64, fromBase64Url } from "./bytes.ts";
 
 // ---------- hashing ----------
 
@@ -74,10 +56,15 @@ export async function encryptText(plaintext: string, password: string, kdf: Kdf 
 
 /** Decrypts FK2 and legacy FK1 payloads. `legacyIterations` only applies to FK1, which does not store it. */
 export async function decryptText(payload: string, password: string, legacyIterations = PBKDF2_ITERATIONS): Promise<string> {
-  const [magic, body] = String(payload).trim().split(".");
-  if ((magic !== "FK1" && magic !== "FK2") || !body) throw new Error("not a FrostKey payload");
+  const [magic, wrapped, ...rest] = String(payload).trim().split(".");
+  if ((magic !== "FK1" && magic !== "FK2") || !wrapped || rest.length) throw new Error("not a FrostKey payload");
+  const text = wrapped.replace(/\s+/g, ""); // mail programs break long lines
+  // A closing "=" is easily lost in copying. It carries nothing, so it is put back.
+  const body = text + "=".repeat(-text.length & 3);
   let blob: Uint8Array<ArrayBuffer>;
   try { blob = fromBase64(body); } catch { throw new Error("payload is not valid base64"); }
+  // atob ignores unused bits in the last character, so check them here
+  if (toBase64(blob) !== body) throw new Error("the end of the payload is missing or was changed");
   let key: CryptoKey, iv: Uint8Array<ArrayBuffer>, ct: Uint8Array<ArrayBuffer>, aad: Uint8Array<ArrayBuffer> | undefined;
   if (magic === "FK1") {
     if (blob.length < 16 + 12 + 16) throw new Error("payload is truncated");
@@ -341,8 +328,10 @@ export interface JwtReport {
 }
 
 function parseJwtPart(part: string, what: string): Record<string, unknown> {
-  try { return JSON.parse(dec.decode(fromBase64Url(part))) as Record<string, unknown>; }
-  catch { throw new Error(`${what} is not valid base64url JSON`); }
+  let value: unknown;
+  try { value = JSON.parse(dec.decode(fromBase64Url(part))); } catch { /* reported below */ }
+  if (typeof value !== "object" || value === null) throw new Error(`${what} is not valid base64url JSON`);
+  return value as Record<string, unknown>;
 }
 
 export function decodeJwt(token: string): JwtReport {
@@ -420,7 +409,7 @@ export interface JwtVerdict {
   /** Claims that did not match what was expected (only checked when the signature is valid). */
   mismatches: { claim: "iss" | "aud"; expected: string; actual: string }[];
 }
-export type JwtWeakness = "short-secret" | "small-rsa" | "roca";
+export type JwtWeakness = "short-secret" | "small-rsa" | "roca" | "factorable";
 export interface JwtExpect { iss?: string; aud?: string }
 
 const HASH: Record<string, string> = { "256": "SHA-256", "384": "SHA-384", "512": "SHA-512" };
@@ -428,153 +417,20 @@ const EC: Record<string, { curve: string; sigLen: number }> = {
   ES256: { curve: "P-256", sigLen: 64 }, ES384: { curve: "P-384", sigLen: 96 }, ES512: { curve: "P-521", sigLen: 132 },
 };
 
-type ParsedKey =
-  | { kind: "secret"; bytes: Uint8Array<ArrayBuffer> }
-  | { kind: "spki"; der: Uint8Array<ArrayBuffer> }
-  | { kind: "jwk"; jwk: JsonWebKey };
-
-// ---- minimal DER reading/writing: just enough for PKCS#1 keys and X.509 certificates ----
-function derLength(n: number): number[] {
-  if (n < 128) return [n];
-  const bytes: number[] = [];
-  for (; n > 0; n = Math.floor(n / 256)) bytes.unshift(n & 255);
-  return [0x80 | bytes.length, ...bytes];
-}
-function der(tag: number, ...content: Uint8Array[]): Uint8Array<ArrayBuffer> {
-  const body = new Uint8Array(content.reduce((n, c) => n + c.length, 0));
-  let o = 0;
-  for (const c of content) { body.set(c, o); o += c.length; }
-  return new Uint8Array([tag, ...derLength(body.length), ...body]);
-}
-/** Reads one TLV at `pos`: returns its tag, where its content starts and where it ends. */
-function tlv(buf: Uint8Array, pos: number): { tag: number; start: number; end: number } {
-  if (pos + 2 > buf.length) throw new Error("the certificate is malformed");
-  const tag = buf[pos]!;
-  let len = buf[pos + 1]!;
-  let start = pos + 2;
-  if (len & 0x80) {
-    const n = len & 0x7f;
-    if (n === 0 || n > 4 || start + n > buf.length) throw new Error("the certificate is malformed");
-    len = 0;
-    for (let i = 0; i < n; i++) len = len * 256 + buf[start + i]!;
-    start += n;
-  }
-  if (start + len > buf.length) throw new Error("the certificate is malformed");
-  return { tag, start, end: start + len };
-}
-/** PKCS#1 RSAPublicKey -> SubjectPublicKeyInfo (rsaEncryption OID, NULL parameters). */
-function pkcs1ToSpki(pkcs1: Uint8Array): Uint8Array<ArrayBuffer> {
-  const rsaOid = new Uint8Array([0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00]);
-  return der(0x30, der(0x30, rsaOid), der(0x03, new Uint8Array([0]), pkcs1));
-}
-/** Certificate -> tbsCertificate -> subjectPublicKeyInfo (the 7th field, 6th without the version). */
-function certToSpki(cert: Uint8Array): Uint8Array<ArrayBuffer> {
-  const outer = tlv(cert, 0);
-  const tbs = tlv(cert, outer.start);
-  if (outer.tag !== 0x30 || tbs.tag !== 0x30) throw new Error("the certificate is malformed");
-  let pos = tbs.start;
-  if (cert[pos] === 0xa0) pos = tlv(cert, pos).end; // [0] version
-  for (let i = 0; i < 5; i++) pos = tlv(cert, pos).end; // serial, signature, issuer, validity, subject
-  const spki = tlv(cert, pos);
-  if (spki.tag !== 0x30) throw new Error("the certificate is malformed");
-  return cert.slice(pos, spki.end);
-}
-function pemBody(t: string, label: string): Uint8Array<ArrayBuffer> | null {
-  const m = new RegExp(`-----BEGIN ${label}-----([\\s\\S]+?)-----END ${label}-----`).exec(t);
-  if (!m) return null;
-  try { return fromBase64(m[1]!.replace(/\s+/g, "")); } catch { throw new Error("the PEM key is not valid base64"); }
-}
-
-function keyType(alg: unknown): string {
-  return ({ HS: "oct", RS: "RSA", PS: "RSA", ES: "EC", Ed: "OKP" } as Record<string, string>)[String(alg).slice(0, 2)] ?? "";
-}
-
-function parseKey(text: string, header: Record<string, unknown>): ParsedKey {
-  const t = text.trim();
-  if (!t) throw new Error("enter the secret or public key");
-  if (/PRIVATE KEY-----/.test(t)) throw new Error("never paste a private key; use the public key");
-  const spki = pemBody(t, "PUBLIC KEY");
-  if (spki) return { kind: "spki", der: spki };
-  const pkcs1 = pemBody(t, "RSA PUBLIC KEY");
-  if (pkcs1) return { kind: "spki", der: pkcs1ToSpki(pkcs1) };
-  const cert = pemBody(t, "CERTIFICATE");
-  if (cert) return { kind: "spki", der: certToSpki(cert) };
-  if (t.startsWith("{")) {
-    let parsed: JsonWebKey & { keys?: (JsonWebKey & { kid?: string })[] };
-    try { parsed = JSON.parse(t); } catch { throw new Error("the JWK is not valid JSON"); }
-    let jwk: JsonWebKey & { kid?: string; use?: string } = parsed;
-    if (Array.isArray(parsed.keys)) {
-      // A set is published; a shared secret in one is either leaked or an invitation to mix up the two.
-      const secrets = parsed.keys.filter((k) => k.kty === "oct").length;
-      if (secrets && secrets < parsed.keys.length) throw new Error("the JWKS mixes shared secrets with public keys");
-      // a JWKS: pick the key named by the token's kid
-      const kid = typeof header["kid"] === "string" ? header["kid"] : undefined;
-      if (kid === undefined) {
-        if (parsed.keys.length !== 1) throw new Error("the token has no kid, so paste a single key instead of a JWKS");
-        jwk = parsed.keys[0]!;
-      } else {
-        let found = parsed.keys.filter((k) => k.kid === kid);
-        // RFC 7517 section 4.5 lets keys of different types share a kid; the token's alg tells them apart.
-        if (found.length > 1) found = found.filter((k) => k.kty === keyType(header["alg"]));
-        if (!found.length) throw new Error(`no key in the JWKS has kid ${kid}`);
-        if (found.length > 1) throw new Error(`several keys in the JWKS have kid ${kid}`);
-        jwk = found[0]!;
-      }
-    }
-    if ((jwk as { d?: unknown }).d !== undefined) {
-      throw new Error("never paste a private key; use the public key");
-    }
-    if (Array.isArray(jwk.key_ops) && !jwk.key_ops.includes("verify")) throw new Error("this key is not for signatures");
-    if (jwk.use !== undefined && jwk.use !== "sig") throw new Error("this key is not for signatures");
-    const sameAlg = (x: unknown, y: unknown): boolean => x === y || (["EdDSA", "Ed25519"].includes(String(x)) && ["EdDSA", "Ed25519"].includes(String(y)));
-    if (jwk.alg !== undefined && !sameAlg(jwk.alg, header["alg"])) throw new Error(`the key is for ${jwk.alg}, not ${String(header["alg"])}`);
-    return { kind: "jwk", jwk };
-  }
-  return { kind: "secret", bytes: enc.encode(t) };
-}
-
-/** Base64url as RFC 7515 defines it. Looser decoding would give one signature many spellings. */
-function strictBase64Url(part: string): Uint8Array<ArrayBuffer> {
-  const bytes = /^[A-Za-z0-9_-]*$/.test(part) && part.length % 4 !== 1 ? fromBase64Url(part) : null;
-  // The last character may hold unused bits; they must be zero.
-  if (!bytes || toBase64(bytes).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_") !== part) {
-    throw new Error("the token is not strict base64url: it has padding, spaces or stray characters");
-  }
+/** A part of a token, decoded; looser decoding would give one signature many spellings. */
+function tokenPart(part: string): Uint8Array<ArrayBuffer> {
+  const bytes = strictBase64Url(part);
+  if (!bytes) throw new Error("the token is not strict base64url: it has padding, spaces or stray characters");
   return bytes;
-}
-
-const MIN_RSA_BITS = 2048; // RFC 7518 section 3.3
-const ROCA_PRIMES = [11, 13, 17, 19, 37, 53, 61, 71, 73, 79, 97, 103, 107, 109, 127, 151, 157];
-
-/**
- * Whether an RSA modulus was made by the flawed library behind CVE-2017-15361 (ROCA). Its primes
- * are powers of 65537 modulo many small primes, so the modulus is too; a sound key passes all of
- * these tests by chance about once in 2^27.
- */
-export function isRoca(modulus: Uint8Array): boolean {
-  return ROCA_PRIMES.every((p) => {
-    const rest = modulus.reduce((acc, b) => (acc * 256 + b) % p, 0);
-    let power = 1;
-    do {
-      if (power === rest) return true;
-      power = (power * 65_537) % p;
-    } while (power !== 1);
-    return false;
-  });
 }
 
 async function keyWeaknesses(key: CryptoKey, hashBytes: number): Promise<JwtWeakness[]> {
   const jwk = await crypto.subtle.exportKey("jwk", key);
   if (jwk.kty === "oct") return fromBase64Url(jwk.k ?? "").length < hashBytes ? ["short-secret"] : []; // RFC 7518 section 3.2
+  if (jwk.kty === "OKP" && okpFlaw("Ed25519", fromBase64Url(jwk.x ?? ""))) throw new Error("the Ed25519 key is broken: anyone can sign for it");
   if (jwk.kty !== "RSA") return [];
-  const e = fromBase64Url(jwk.e ?? "");
-  // With an exponent of 1 anyone can write a "signature"; an even one is not a key at all.
-  if ((e.at(-1) ?? 0) % 2 === 0 || (e.length === 1 && e[0] === 1)) throw new Error("the RSA key is broken: its public exponent is unusable");
-  const n = fromBase64Url(jwk.n ?? "");
-  const out: JwtWeakness[] = [];
-  if (n.length * 8 - Math.clz32(n[0] ?? 0) + 24 < MIN_RSA_BITS) out.push("small-rsa");
-  if (isRoca(n)) out.push("roca");
-  return out;
+  if (!isUsableExponent(fromBase64Url(jwk.e ?? ""))) throw new Error("the RSA key is broken: its public exponent is unusable");
+  return rsaFlaws(fromBase64Url(jwk.n ?? "")).map(({ code }) => (code === "small-rsa" || code === "roca" ? code : "factorable"));
 }
 
 /** Checks the signature of a compact JWS, whatever its payload is. Claims are left to `verifyJwt`. */
@@ -583,7 +439,7 @@ export async function verifyJws(token: string, keyText: string): Promise<Omit<Jw
   if (parts.length !== 3) throw new Error("a JWT has three dot-separated parts");
   const header = parseJwtPart(parts[0]!, "header");
   const alg = String(header["alg"] ?? "");
-  const sig = parts.map(strictBase64Url)[2]!;
+  const sig = parts.map(tokenPart)[2]!;
   if (!alg || alg.toLowerCase() === "none") throw new Error("the token is unsigned (alg none)");
   // RFC 7515 section 4.1.11: a token that lists critical extensions this verifier does not
   // implement must be rejected. FrostKey implements none, so any "crit" is refused.

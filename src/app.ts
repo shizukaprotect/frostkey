@@ -7,6 +7,8 @@ import {
 import { generatePassphrase, parseWordlist, MIN_WORDS_IN_LIST } from "./passphrase.ts";
 import { encryptStream, openEncrypted, blobSource, fileFormat, MAX_STREAM_BYTES } from "./files.ts";
 import { encryptAge, openAge, isAge, AGE_EXTENSION } from "./age.ts";
+import { inspectKeys, MAX_KEYS, type KeyResult } from "./keys.ts";
+import type { Outcome, SelfCheck } from "./selftest.ts";
 import { useArgon2, useScrypt, useCostGuard, describeKdf } from "./kdf.ts";
 import { scriptURL } from "./trusted.ts";
 import { t, fmt, translateError, setLang, detectLang, lang, numberLocale, type Lang } from "./i18n.ts";
@@ -75,7 +77,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "hidden") return;
   idleTimer = setTimeout(() => {
     let cleared = false;
-    for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=password], #jwt-key, #pw-personal")) {
+    for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=password], #jwt-key, #key-in, #pw-personal")) {
       if (el.value) { el.value = ""; el.dispatchEvent(new Event("input")); cleared = true; }
     }
     if (cleared) $("enc-status").textContent = t("pwCleared", { min: IDLE_MINUTES });
@@ -495,6 +497,129 @@ fileBtn.addEventListener("click", async () => {
   }
 });
 
+// ---------- key check ----------
+const keyIn = $<HTMLTextAreaElement>("key-in");
+let keyRun = 0;
+let keyResult: Awaited<ReturnType<typeof inspectKeys>> | { error: string } | null = null;
+
+/** A row of a fingerprint table; a click copies the value. */
+function fingerprint(label: string, value: string): HTMLTableRowElement {
+  const row = document.createElement("tr");
+  const cell = Object.assign(document.createElement("td"), { textContent: value, title: t("clickToCopy") });
+  cell.addEventListener("click", () => copy(value));
+  row.append(Object.assign(document.createElement("td"), { textContent: label }), cell);
+  return row;
+}
+function keyCard(r: KeyResult, index: number, total: number): HTMLElement {
+  const card = document.createElement("article");
+  card.className = "key";
+  if (total > 1 || r.kid !== undefined) {
+    const title = [total > 1 ? t("keyNth", { i: index + 1 }) : "", r.kid === undefined ? "" : `kid ${r.kid}`].filter(Boolean).join(" · ");
+    card.append(Object.assign(document.createElement("h3"), { textContent: title }));
+  }
+  const notes = Object.assign(document.createElement("ul"), { className: "notes" });
+  if ("error" in r) {
+    notes.append(Object.assign(li(t("keyUnread", { msg: translateError(r.error) })), { className: "bad" }));
+    card.append(notes);
+    return card;
+  }
+  const stats = Object.assign(document.createElement("dl"), { className: "stats" });
+  for (const [label, value] of [[t("keyType"), r.name], [t("keySize"), bits(r.bits)], [t("keySource"), t(`keySource.${r.source}`)]] as const) {
+    const box = document.createElement("div");
+    box.append(Object.assign(document.createElement("dt"), { textContent: label }), Object.assign(document.createElement("dd"), { textContent: value }));
+    stats.append(box);
+  }
+  const table = Object.assign(document.createElement("table"), { className: "hashes" });
+  table.createTBody().append(fingerprint(t("keyThumb"), r.thumbprint), fingerprint(t("keySpki"), r.spkiSha256));
+  notes.append(...r.problems.map(({ code, bad, ...params }) => Object.assign(li(t(`key.${code}`, params)), { className: bad ? "bad" : "" })));
+  card.append(notes, stats, table);
+  return card;
+}
+function renderKeys(): void {
+  const status = $("key-status");
+  const r = keyResult;
+  if (!r || "error" in r) {
+    status.textContent = r ? translateError(r.error) : "";
+    status.className = r ? "status err" : "status";
+    $("key-out").replaceChildren();
+    return;
+  }
+  const read = r.keys.filter((x) => "problems" in x);
+  const n = read.length, unread = r.keys.length - n;
+  const k = read.filter((x) => x.problems.some((p) => p.bad)).length;
+  const verdict = k ? "Bad" : read.some((x) => x.problems.length) ? "Notes" : "Ok";
+  // a key that could not be read has no verdict: its card says why
+  status.textContent = [
+    n ? (r.keys.length > 1 ? t(`keys${verdict}`, { n, k }) : t(`key${verdict}`)) : "",
+    unread ? t("keysUnread", { k: unread }) : "",
+    r.skipped ? t("keysSkipped", { n: MAX_KEYS, k: r.skipped }) : "",
+  ].filter(Boolean).join(" ");
+  status.className = `status ${k || unread ? "err" : "ok"}`;
+  $("key-out").replaceChildren(...r.keys.map((x, i) => keyCard(x, i, r.keys.length)));
+}
+$("key-btn").addEventListener("click", async () => {
+  const run = ++keyRun;
+  const result = await inspectKeys(keyIn.value).catch((e: unknown) => ({ error: (e as Error).message }));
+  if (run !== keyRun) return; // edited meanwhile
+  keyResult = result;
+  renderKeys();
+});
+keyIn.addEventListener("input", () => { keyRun++; keyResult = null; renderKeys(); });
+
+// ---------- self-test ----------
+const stBtn = $<HTMLButtonElement>("st-btn");
+let stChecks: readonly SelfCheck[] = [];
+let stOutcomes: Outcome[] = [];
+
+function outcomeRow(check: SelfCheck, o: Outcome): HTMLLIElement {
+  const row = document.createElement("li");
+  const body = Object.assign(document.createElement("span"), { textContent: check.name ?? t(`st.${check.check!}`) });
+  const extra = o.reason ? t(`st.reason.${o.reason}`, { detail: o.detail ?? "" }) : check.name ? check.source ?? t("st.fresh") : "";
+  if (extra) body.append(document.createElement("br"), Object.assign(document.createElement("small"), { textContent: extra }));
+  row.append(Object.assign(document.createElement("b"), { className: o.state, textContent: t(`st.${o.state}`) }), body);
+  return row;
+}
+function renderSelfTest(): void {
+  const n = stChecks.length, done = stOutcomes.length;
+  const count = (state: Outcome["state"]): number => stOutcomes.filter((o) => o.state === state).length;
+  const failed = count("fail"), missing = count("unsupported");
+  const status = $("st-status");
+  if (!n) return;
+  status.className = failed ? "status err" : done === n ? "status ok" : "status";
+  const text = done < n ? t("stRunning", { n })
+    : failed ? t("stFailed", { k: failed, n })
+    : missing ? t("stPassedBut", { n: n - missing, k: missing })
+    : t("stPassed", { n });
+  if (status.textContent !== text) status.textContent = text; // screen readers announce every write
+  const groups = [...new Set(stChecks.slice(0, done).map((c) => c.group))].map((group) => {
+    const box = document.createElement("div");
+    const list = Object.assign(document.createElement("ul"), { className: "results" });
+    list.append(...stOutcomes.flatMap((o, i) => (stChecks[i]!.group === group ? [outcomeRow(stChecks[i]!, o)] : [])));
+    box.append(Object.assign(document.createElement("h3"), { textContent: t(`st.group.${group}`) }), list);
+    return box;
+  });
+  $("st-out").replaceChildren(...groups);
+}
+stBtn.addEventListener("click", async () => {
+  stBtn.disabled = true;
+  try {
+    const { SELF_CHECKS, runCheck } = await import("./selftest.ts"); // loaded on first use
+    stChecks = SELF_CHECKS;
+    stOutcomes = [];
+    renderSelfTest();
+    for (const check of SELF_CHECKS) {
+      await new Promise((ok) => setTimeout(ok, 0)); // let the page paint and answer clicks
+      stOutcomes.push(await runCheck(check));
+      renderSelfTest();
+    }
+  } catch (e) {
+    $("st-status").textContent = errText(e);
+    $("st-status").className = "status err";
+  } finally {
+    stBtn.disabled = false;
+  }
+});
+
 // ---------- breach check ----------
 const pwnedBtn = $<HTMLButtonElement>("pwned-btn");
 const pwnedOut = $("pwned-out");
@@ -738,6 +863,8 @@ langButtons.forEach((b) => b.addEventListener("click", () => {
   $("pw-toggle").textContent = pw.type === "password" ? t("show") : t("hide");
   pwnedOut.textContent = "";
   jwtIn.dispatchEvent(new Event("input"));
+  renderKeys();
+  renderSelfTest();
   renderHashes(hashIn.value);
   if (picked) fileBtn.textContent = picked.encrypted ? t("decDownload") : t("encDownload");
   if (words.length) { renderSource(); renderChips(); renderPpStats(); }
