@@ -29,6 +29,7 @@
   refused. So is a key whose `key_ops` does not include `verify`.
 
 ### Fixed
+- With JavaScript turned off the page was blank: the message that FrostKey needs it was hidden too.
 - A token whose header or payload is `null`, or a JWKS with an entry that is not a key, gave an
   internal error instead of a message.
 
