@@ -59,6 +59,17 @@
   </tr>
 </table>
 
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/key.png" width="270" alt="Key check tab: a 1024-bit RSA public key reported as too short, with its type, size and fingerprints"></td>
+    <td align="center"><img src="docs/selftest.png" width="270" alt="Self-test tab: all 31 checks passed, with the published source of each answer"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Key check</b><br><sub>A short RSA key, found and explained</sub></td>
+    <td align="center"><b>Self-test</b><br><sub>The cryptography, checked in your browser</sub></td>
+  </tr>
+</table>
+
 **Install it:** open the app once and press *Install app* (or *Add to Home Screen* on a phone).
 After that it works without a connection.
 
