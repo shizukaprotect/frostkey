@@ -144,7 +144,7 @@ npm ci               # dependencies (Node.js >= 24.12)
 npm start            # builds, then serves on http://localhost:8000
 npm test             # 108 unit tests, straight from the .ts sources
 npm run typecheck
-npx playwright install chromium && npm run test:e2e   # 25 browser tests (BROWSER=firefox|webkit for the others)
+npx playwright install chromium && npm run test:e2e   # browser tests (BROWSER=firefox|webkit for the others)
 ```
 
 <details>

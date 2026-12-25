@@ -29,6 +29,35 @@ function $<T extends HTMLElement = HTMLElement>(id: string): T {
 }
 const li = (text: string): HTMLLIElement => Object.assign(document.createElement("li"), { textContent: text });
 
+// ---------- assistive technology ----------
+/**
+ * Says something once through a hidden status line, for changes that are visible but have no status
+ * line of their own. A newer message replaces a waiting one, so typing gives one message at the end.
+ */
+let announceTimer: ReturnType<typeof setTimeout> | undefined;
+function announce(text: () => string, delay = 1000): void {
+  clearTimeout(announceTimer);
+  $("announce").textContent = ""; // the same message twice must still be a change
+  announceTimer = setTimeout(() => { $("announce").textContent = text(); }, delay);
+}
+/** Marks a field as the cause of the error in a status line, or removes the mark. */
+function fieldError(id: string, statusId: string | null): void {
+  const field = $(id);
+  if (statusId) {
+    field.setAttribute("aria-invalid", "true");
+    field.setAttribute("aria-describedby", statusId);
+  } else {
+    field.removeAttribute("aria-invalid");
+    field.removeAttribute("aria-describedby");
+  }
+}
+/** A button that is working. Not `disabled`: that would drop the keyboard focus back to the page. */
+function setBusy(button: HTMLElement, busy: boolean): void {
+  if (busy) button.setAttribute("aria-disabled", "true");
+  else button.removeAttribute("aria-disabled");
+}
+const isBusy = (button: HTMLElement): boolean => button.getAttribute("aria-disabled") === "true";
+
 // ---------- language ----------
 setLang(detectLang());
 
@@ -91,6 +120,7 @@ function show(name: string): void {
     const on = b.dataset["tab"] === name;
     b.setAttribute("aria-selected", String(on));
     b.tabIndex = on ? 0 : -1; // roving tabindex: Tab enters the tab list once, arrows move inside it
+    if (on) b.scrollIntoView({ block: "nearest", inline: "nearest" }); // the list scrolls on phones
   });
   document.querySelectorAll<HTMLElement>(".panel").forEach((p) => { p.hidden = p.id !== name; });
   history.replaceState(null, "", `#${name}`);
@@ -99,6 +129,7 @@ tabs.forEach((b) => b.addEventListener("click", () => show(b.dataset["tab"] ?? "
 // WAI-ARIA tabs pattern, automatic activation: arrows, Home and End move between tabs
 document.querySelector(".tabs")?.addEventListener("keydown", (ev) => {
   const e = ev as KeyboardEvent;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return; // Alt+Left is the browser's Back
   const list = [...tabs];
   const i = list.indexOf(document.activeElement as HTMLButtonElement);
   if (i < 0) return;
@@ -132,16 +163,29 @@ async function clearClipboard(): Promise<void> {
   } catch { /* clipboard blocked: nothing to clear we can reach */ }
 }
 
+/** What a copy button says for the moment, and the label it goes back to. */
+const copySaid = new WeakMap<HTMLElement, { said: string; label: string; timer: ReturnType<typeof setTimeout> }>();
 async function copy(text: string, button?: HTMLElement, secret = false): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
     clearTimeout(clipTimer);
     clipSecret = secret && text ? text : null;
     if (clipSecret) clipTimer = setTimeout(() => { void clearClipboard(); }, CLIP_CLEAR_S * 1000);
+    const said = secret ? t("clipCleared", { s: CLIP_CLEAR_S }) : t("copied");
+    announce(() => said, 100);
     if (button) {
-      const prev = button.textContent;
-      button.textContent = secret ? t("clipCleared", { s: CLIP_CLEAR_S }) : t("copied");
-      setTimeout(() => { button.textContent = prev; }, secret ? 3000 : 1200);
+      const last = copySaid.get(button);
+      clearTimeout(last?.timer);
+      // pressed again before the label was back
+      const label = last && button.textContent === last.said ? last.label : button.textContent;
+      button.textContent = said;
+      const ownName = button.closest(".hashes") !== null;
+      if (!ownName) button.setAttribute("aria-label", label); // the status line says it; a new name would say it twice
+      const timer = setTimeout(() => {
+        if (button.textContent === said) button.textContent = label; // else the language changed meanwhile
+        if (!ownName) button.removeAttribute("aria-label");
+      }, secret ? 3000 : 1200);
+      copySaid.set(button, { said, label, timer });
     }
   } catch { /* clipboard blocked: the text is still selectable */ }
 }
@@ -173,8 +217,12 @@ function renderStrength(): void {
   $("pw-time").textContent = value ? crackText(r.entropy) : "–";
   $("pw-notes").replaceChildren(...r.codes.map((c) => li(t(`note.${c}`))));
 }
-pw.addEventListener("input", renderStrength);
-$("pw-personal").addEventListener("input", renderStrength);
+for (const field of [pw, $("pw-personal")]) {
+  field.addEventListener("input", () => {
+    renderStrength();
+    announce(() => (pw.value ? t("strengthSaid", { label: $("pw-label").textContent, time: $("pw-time").textContent }) : ""));
+  });
+}
 $("pw-toggle").addEventListener("click", () => {
   const hidden = pw.type === "password";
   pw.type = hidden ? "text" : "password";
@@ -195,19 +243,25 @@ $("gen-copy").addEventListener("click", (e) => copy($("gen-out").textContent ?? 
 generate();
 
 // ---------- hash ----------
+/** A row of a table of hashes or fingerprints: a click on the value or its button copies it. */
+function copyRow(label: string, value: string): HTMLTableRowElement {
+  const row = document.createElement("tr");
+  const head = Object.assign(document.createElement("th"), { scope: "row", textContent: label });
+  const text = Object.assign(document.createElement("span"), { textContent: value, title: t("clickToCopy") });
+  const button = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: t("copy") });
+  button.setAttribute("aria-label", t("copyNamed", { name: label }));
+  for (const el of [text, button]) el.addEventListener("click", () => copy(value, button));
+  const cell = document.createElement("td");
+  cell.append(text, button);
+  row.append(head, cell);
+  return row;
+}
 let hashRun = 0;
 async function renderHashes(data: string | Uint8Array<ArrayBuffer>): Promise<void> {
   const run = ++hashRun;
   const rows = await Promise.all(HASHES.map(async (h) => [h, await digest(h, data)] as const));
   if (run !== hashRun) return; // a newer input arrived meanwhile
-  $("hash-out").replaceChildren(...rows.map(([h, v]) => {
-    const tr = document.createElement("tr");
-    const a = document.createElement("td"); a.textContent = h;
-    const b = document.createElement("td"); b.textContent = v; b.title = t("clickToCopy");
-    b.addEventListener("click", () => copy(v));
-    tr.append(a, b);
-    return tr;
-  }));
+  $("hash-out").replaceChildren(...rows.map(([h, v]) => copyRow(h, v)));
 }
 const hashIn = $<HTMLTextAreaElement>("hash-in");
 const hashFile = $<HTMLInputElement>("hash-file");
@@ -227,8 +281,14 @@ function status(msg: string, ok: boolean): void {
   s.textContent = msg;
   s.className = `status ${ok ? "ok" : "err"}`;
 }
+const clearEncErrors = (): void => ["enc-in", "enc-pw"].forEach((id) => fieldError(id, null));
+for (const el of [encIn, encPw]) el.addEventListener("input", clearEncErrors);
 async function runCipher(mode: "enc" | "dec"): Promise<void> {
-  if (!encPw.value) return status(t("needPassword"), false);
+  clearEncErrors();
+  if (!encPw.value) {
+    fieldError("enc-pw", "enc-status");
+    return status(t("needPassword"), false);
+  }
   status(mode === "enc" ? t("deriveEnc") : t("deriveDec"), true);
   try {
     encOut.value = mode === "enc" ? await encryptText(encIn.value, encPw.value) : await decryptText(encIn.value, encPw.value);
@@ -236,6 +296,9 @@ async function runCipher(mode: "enc" | "dec"): Promise<void> {
   } catch (e) {
     encOut.value = "";
     status(errText(e), false);
+    const { message } = e as Error;
+    if (/^wrong password/.test(message)) fieldError("enc-pw", "enc-status");
+    else if (/payload|settings$/.test(message)) fieldError("enc-in", "enc-status");
   }
 }
 $("enc-btn").addEventListener("click", () => runCipher("enc"));
@@ -249,28 +312,36 @@ function jwtStatus(msg: string, cls: "" | "ok" | "err"): void {
   s.textContent = msg;
   s.className = `status ${cls}`;
 }
+const clearJwtErrors = (): void => ["jwt-in", "jwt-key", "jwt-iss", "jwt-aud"].forEach((id) => fieldError(id, null));
+/** Errors about the token itself; every other one is about the key. */
+const TOKEN_ERROR = /^(a JWT has|the token (?!has no kid)|unsupported algorithm|\S+ is not valid base64url JSON)/;
 let jwtRun = 0;
 $("jwt-verify").addEventListener("click", async () => {
   const run = ++jwtRun;
+  clearJwtErrors();
   try {
     const r = await verifyJwt(jwtIn.value, jwtKey.value, { iss: $<HTMLInputElement>("jwt-iss").value, aud: $<HTMLInputElement>("jwt-aud").value });
     if (run !== jwtRun) return;
     if (!r.valid) jwtStatus(t("jwtInvalid", { alg: r.alg }), "err");
     else if (r.mismatches.length) {
       jwtStatus(`${t("jwtValidBut", { alg: r.alg })} ${r.mismatches.map((m) => t("jwtMismatch", { claim: m.claim, expected: m.expected, actual: m.actual })).join(" ")}`, "err");
+      for (const m of r.mismatches) fieldError(`jwt-${m.claim}`, "jwt-status");
     } else {
       const weak = r.weaknesses.map((w) => t(`jwtWeak.${w}`, { alg: r.alg }));
       jwtStatus([t("jwtValid", { alg: r.alg }), ...weak].join(" "), weak.length ? "err" : "ok");
     }
   } catch (e) {
-    if (run === jwtRun) jwtStatus(errText(e), "err");
+    if (run !== jwtRun) return;
+    jwtStatus(errText(e), "err");
+    fieldError(TOKEN_ERROR.test((e as Error).message) ? "jwt-in" : "jwt-key", "jwt-status");
   }
 });
 // a verdict belongs to one token and one key; clear it when either changes
-for (const id of ["jwt-key", "jwt-iss", "jwt-aud"]) $(id).addEventListener("input", () => { jwtRun++; jwtStatus("", ""); });
-jwtIn.addEventListener("input", () => {
+for (const id of ["jwt-key", "jwt-iss", "jwt-aud"]) $(id).addEventListener("input", () => { jwtRun++; jwtStatus("", ""); clearJwtErrors(); });
+function renderJwt(): void {
   jwtRun++;
   jwtStatus("", "");
+  clearJwtErrors();
   const token = jwtIn.value.trim();
   $("jwt-h").textContent = "";
   $("jwt-p").textContent = "";
@@ -282,7 +353,12 @@ jwtIn.addEventListener("input", () => {
     $("jwt-warn").replaceChildren(...r.issues.map((i) => li(i.code === "hmac" ? t("jwt.hmac", { alg: i.alg }) : t(`jwt.${i.code}`))));
   } catch (e) {
     $("jwt-warn").replaceChildren(li(errText(e)));
+    fieldError("jwt-in", "jwt-warn");
   }
+}
+jwtIn.addEventListener("input", () => {
+  renderJwt();
+  announce(() => [...$("jwt-warn").children].map((x) => x.textContent).join(" "));
 });
 
 // ---------- file encryption ----------
@@ -305,11 +381,17 @@ function humanSize(n: number): string {
   const f = (v: number): string => v.toLocaleString(numberLocale(), { maximumFractionDigits: 1 });
   return n < 1024 ? `${n} B` : n < 1048576 ? `${f(n / 1024)} KB` : n < 1073741824 ? `${f(n / 1048576)} MB` : `${f(n / 1073741824)} GB`;
 }
+const clearFileErrors = (): void => ["file-in", "file-pw"].forEach((id) => fieldError(id, null));
+filePw.addEventListener("input", clearFileErrors);
 async function pickFile(file: File | undefined): Promise<void> {
+  clearFileErrors();
   picked = null;
   fileBtn.disabled = true;
   if (!file) return;
-  if (file.size > MAX_STREAM_BYTES + 1024 * 1024) return fileStatus(t("fileTooBig"), false);
+  if (file.size > MAX_STREAM_BYTES + 1024 * 1024) {
+    fieldError("file-in", "file-status");
+    return fileStatus(t("fileTooBig"), false);
+  }
   const head = new Uint8Array(await file.slice(0, 32).arrayBuffer());
   picked = { file, encrypted: fileFormat(head) ? "fkey" : isAge(head) ? "age" : false };
   fileFormatSel.disabled = picked.encrypted !== false; // the format of an encrypted file is detected
@@ -450,8 +532,12 @@ function blobSink(): Sink {
 }
 
 fileBtn.addEventListener("click", async () => {
-  if (!picked) return;
-  if (!filePw.value) return fileStatus(t("needPassword"), false);
+  if (!picked || isBusy(fileBtn)) return;
+  clearFileErrors();
+  if (!filePw.value) {
+    fieldError("file-pw", "file-status");
+    return fileStatus(t("needPassword"), false);
+  }
   const { file, encrypted } = picked;
   // the save dialog must open while the click still counts as a user gesture, so before any KDF work
   const useAge = encrypted ? encrypted === "age" : fileFormatSel.value === "age";
@@ -464,10 +550,11 @@ fileBtn.addEventListener("click", async () => {
   } catch (e) {
     return fileStatus((e as Error).name === "AbortError" ? t("fileCancelled") : errText(e), false);
   }
-  fileBtn.disabled = true;
+  setBusy(fileBtn, true);
   fileStatus(encrypted ? t("deriveDec") : t("deriveEnc"), true);
   const progress = (done: number, total: number): void => {
-    fileStatus(t(encrypted ? "decrypting" : "encrypting", { pct: total ? Math.min(100, Math.floor((done / total) * 100)) : 100 }), true);
+    // outside the status line, which would read out every percent
+    $("file-progress").textContent = t(encrypted ? "decrypting" : "encrypting", { pct: total ? Math.min(100, Math.floor((done / total) * 100)) : 100 });
   };
   try {
     if (encrypted) {
@@ -492,8 +579,12 @@ fileBtn.addEventListener("click", async () => {
     // each chunk is authenticated before it is written, so what reached the disk is genuine, but
     // a streamed download cannot be taken back: tell the user the file there is incomplete
     fileStatus(sink.partial ? `${errText(e)} ${t("filePartial")}` : errText(e), false);
+    const { message } = e as Error;
+    if (/^wrong password/.test(message)) fieldError("file-pw", "file-status");
+    else if (encrypted && /^(file|not an?|age|this age) |settings$/.test(message)) fieldError("file-in", "file-status");
   } finally {
-    fileBtn.disabled = false;
+    $("file-progress").textContent = "";
+    setBusy(fileBtn, false);
   }
 });
 
@@ -502,14 +593,6 @@ const keyIn = $<HTMLTextAreaElement>("key-in");
 let keyRun = 0;
 let keyResult: Awaited<ReturnType<typeof inspectKeys>> | { error: string } | null = null;
 
-/** A row of a fingerprint table; a click copies the value. */
-function fingerprint(label: string, value: string): HTMLTableRowElement {
-  const row = document.createElement("tr");
-  const cell = Object.assign(document.createElement("td"), { textContent: value, title: t("clickToCopy") });
-  cell.addEventListener("click", () => copy(value));
-  row.append(Object.assign(document.createElement("td"), { textContent: label }), cell);
-  return row;
-}
 function keyCard(r: KeyResult, index: number, total: number): HTMLElement {
   const card = document.createElement("article");
   card.className = "key";
@@ -530,7 +613,7 @@ function keyCard(r: KeyResult, index: number, total: number): HTMLElement {
     stats.append(box);
   }
   const table = Object.assign(document.createElement("table"), { className: "hashes" });
-  table.createTBody().append(fingerprint(t("keyThumb"), r.thumbprint), fingerprint(t("keySpki"), r.spkiSha256));
+  table.createTBody().append(copyRow(t("keyThumb"), r.thumbprint), copyRow(t("keySpki"), r.spkiSha256));
   notes.append(...r.problems.map(({ code, bad, ...params }) => Object.assign(li(t(`key.${code}`, params)), { className: bad ? "bad" : "" })));
   card.append(notes, stats, table);
   return card;
@@ -538,6 +621,7 @@ function keyCard(r: KeyResult, index: number, total: number): HTMLElement {
 function renderKeys(): void {
   const status = $("key-status");
   const r = keyResult;
+  fieldError("key-in", r && "error" in r ? "key-status" : null);
   if (!r || "error" in r) {
     status.textContent = r ? translateError(r.error) : "";
     status.className = r ? "status err" : "status";
@@ -594,6 +678,7 @@ function renderSelfTest(): void {
   const groups = [...new Set(stChecks.slice(0, done).map((c) => c.group))].map((group) => {
     const box = document.createElement("div");
     const list = Object.assign(document.createElement("ul"), { className: "results" });
+    list.setAttribute("role", "list"); // Safari drops the role of a list without markers
     list.append(...stOutcomes.flatMap((o, i) => (stChecks[i]!.group === group ? [outcomeRow(stChecks[i]!, o)] : [])));
     box.append(Object.assign(document.createElement("h3"), { textContent: t(`st.group.${group}`) }), list);
     return box;
@@ -601,7 +686,8 @@ function renderSelfTest(): void {
   $("st-out").replaceChildren(...groups);
 }
 stBtn.addEventListener("click", async () => {
-  stBtn.disabled = true;
+  if (isBusy(stBtn)) return;
+  setBusy(stBtn, true);
   try {
     const { SELF_CHECKS, runCheck } = await import("./selftest.ts"); // loaded on first use
     stChecks = SELF_CHECKS;
@@ -616,17 +702,23 @@ stBtn.addEventListener("click", async () => {
     $("st-status").textContent = errText(e);
     $("st-status").className = "status err";
   } finally {
-    stBtn.disabled = false;
+    setBusy(stBtn, false);
   }
 });
 
 // ---------- breach check ----------
 const pwnedBtn = $<HTMLButtonElement>("pwned-btn");
 const pwnedOut = $("pwned-out");
-pw.addEventListener("input", () => { pwnedOut.textContent = ""; });
+pw.addEventListener("input", () => { pwnedOut.textContent = ""; fieldError("pw", null); });
 pwnedBtn.addEventListener("click", async () => {
-  if (!pw.value) { pwnedOut.textContent = t("typeFirst"); pwnedOut.className = "status err"; return; }
-  pwnedBtn.disabled = true;
+  if (isBusy(pwnedBtn)) return;
+  if (!pw.value) {
+    pwnedOut.textContent = t("typeFirst");
+    pwnedOut.className = "status err";
+    fieldError("pw", "pwned-out");
+    return;
+  }
+  setBusy(pwnedBtn, true);
   pwnedOut.textContent = t("checking");
   pwnedOut.className = "status";
   try {
@@ -637,7 +729,7 @@ pwnedBtn.addEventListener("click", async () => {
     pwnedOut.textContent = navigator.onLine ? t("checkFailed", { msg: errText(e) }) : t("offline");
     pwnedOut.className = "status err";
   } finally {
-    pwnedBtn.disabled = false;
+    setBusy(pwnedBtn, false);
   }
 });
 
@@ -669,10 +761,12 @@ async function builtinList(lang: "en" | "tr"): Promise<readonly string[]> {
   lists[lang] ??= lang === "tr" ? (await import("./wordlists/tr.ts")).default : (await import("./wordlists/en.ts")).default;
   return lists[lang]!;
 }
+/** Shows one step and moves the focus into it: the button that led here is hidden now. */
 function step(name: "start" | "file" | "main"): void {
   $("pp-start").hidden = name !== "start";
   $("pp-filestep").hidden = name !== "file";
   $("pp-main").hidden = name !== "main";
+  $({ start: "pp-ask", file: "pp-file-title", main: source === "custom" ? "pp-change" : "pp-lang" }[name]).focus();
 }
 const locale = (): string => (source === "tr" ? "tr" : "en");
 
@@ -703,6 +797,8 @@ function renderSource(): void {
     ? (customName ? t("usingFileNamed", { name: customName }) : t("usingFile"))
     : t("usingBuiltin");
   $("pp-list").textContent = t("nWords", { n: fmt(words.length) });
+  // read the words with the voice of their language; that of the user's own file is unknown
+  for (const id of ["pp-out", "pp-chips", "pp-picked"]) $(id).lang = source === "custom" ? "" : source;
 }
 function renderPpStats(): void {
   if (lastEntropy === null) return;
@@ -747,12 +843,18 @@ function togglePick(word: string): void {
   else if (chosen.length < Number(ppCount.value)) chosen.push(word);
   else {
     $("pp-picked-count").textContent = t("pickLimit", { n: ppCount.value });
+    announce(() => t("pickLimit", { n: ppCount.value }), 100);
     return;
   }
   renderChips();
   makePassphrase();
 }
 function renderChips(): void {
+  // the chips are rebuilt: remember which one has the keyboard focus
+  const active = document.activeElement as HTMLElement | null;
+  const box = active?.closest<HTMLElement>(".chips");
+  const word = active?.textContent;
+  const index = box ? [...box.children].indexOf(active!) : -1;
   const q = ppSearch.value.trim().toLocaleLowerCase(locale());
   const matches = q ? words.filter((w) => w.includes(q)) : words;
   const shown = matches.slice(0, CHIP_LIMIT);
@@ -764,11 +866,19 @@ function renderChips(): void {
       : `${t("nWords", { n: fmt(matches.length) })}.`;
   $("pp-picked").replaceChildren(...chosen.map((w) => chip(w, true, () => togglePick(w))));
   $("pp-picked-count").textContent = t("pickedCount", { k: chosen.length, n: ppCount.value });
+  if (box) {
+    const chips = [...box.children] as HTMLElement[];
+    // a removed pick hands the focus to its neighbour, the last one to the count above
+    (chips.find((c) => c.textContent === word) ?? chips[Math.min(index, chips.length - 1)] ?? $("pp-picked-count")).focus({ preventScroll: true });
+  }
+  if (active === $("pp-clear") && !chosen.length) $("pp-picked-count").focus();
   $("pp-clear").hidden = chosen.length === 0;
 }
 
-function loadCustom(text: string): void {
+const clearWordErrors = (): void => ["pp-file", "pp-words"].forEach((id) => fieldError(id, null));
+function loadCustom(text: string, field: "pp-file" | "pp-words"): void {
   const s = $("pp-custom-status");
+  clearWordErrors();
   ppNext.disabled = true;
   if (!text.trim()) { s.textContent = ""; return; }
   try {
@@ -779,6 +889,7 @@ function loadCustom(text: string): void {
     if (r.words.length < MIN_WORDS_IN_LIST) {
       s.textContent += ` ${t("addMore", { n: MIN_WORDS_IN_LIST - r.words.length })}`;
       s.className = "status err";
+      fieldError(field, "pp-custom-status");
     } else {
       s.className = "status ok";
       ppNext.disabled = false;
@@ -787,6 +898,7 @@ function loadCustom(text: string): void {
     customWords = [];
     s.textContent = errText(e);
     s.className = "status err";
+    fieldError(field, "pp-custom-status");
   }
 }
 
@@ -800,22 +912,29 @@ ppFile.addEventListener("change", async () => {
   const f = ppFile.files?.[0];
   if (!f) return;
   const s = $("pp-custom-status");
+  clearWordErrors();
   if (!/\.txt$/i.test(f.name) && f.type !== "text/plain") {
     s.textContent = t("onlyTxt");
     s.className = "status err";
+    fieldError("pp-file", "pp-custom-status");
     return;
   }
-  if (f.size > 5 * 1024 * 1024) { s.textContent = t("fileLimit"); s.className = "status err"; return; }
+  if (f.size > 5 * 1024 * 1024) {
+    s.textContent = t("fileLimit");
+    s.className = "status err";
+    fieldError("pp-file", "pp-custom-status");
+    return;
+  }
   customName = f.name;
   $("pp-file-label").textContent = f.name;
   ppWords.value = await f.text();
-  loadCustom(ppWords.value);
+  loadCustom(ppWords.value, "pp-file");
 });
 let typing: ReturnType<typeof setTimeout> | undefined;
 ppWords.addEventListener("input", () => {
   customName = "";
   clearTimeout(typing);
-  typing = setTimeout(() => loadCustom(ppWords.value), 250);
+  typing = setTimeout(() => loadCustom(ppWords.value, "pp-words"), 250);
 });
 [ppSep, ppCap, ppNum].forEach((el) => el.addEventListener("change", makePassphrase));
 ppCount.addEventListener("input", () => {
@@ -825,7 +944,7 @@ ppCount.addEventListener("input", () => {
   renderChips();
   makePassphrase();
 });
-ppSearch.addEventListener("input", renderChips);
+ppSearch.addEventListener("input", () => { renderChips(); announce(() => $("pp-chips-more").textContent); });
 $("pp-clear").addEventListener("click", () => { chosen.length = 0; renderChips(); makePassphrase(); });
 $("pp-btn").addEventListener("click", makePassphrase);
 $("pp-copy").addEventListener("click", (e) => copy($("pp-out").textContent ?? "", e.currentTarget as HTMLElement, true));
@@ -862,12 +981,16 @@ langButtons.forEach((b) => b.addEventListener("click", () => {
   renderStrength();
   $("pw-toggle").textContent = pw.type === "password" ? t("show") : t("hide");
   pwnedOut.textContent = "";
-  jwtIn.dispatchEvent(new Event("input"));
+  renderJwt();
   renderKeys();
   renderSelfTest();
   renderHashes(hashIn.value);
   if (picked) fileBtn.textContent = picked.encrypted ? t("decDownload") : t("encDownload");
   if (words.length) { renderSource(); renderChips(); renderPpStats(); }
   ["enc-status", "file-status", "pp-custom-status"].forEach((id) => { $(id).textContent = ""; });
+  clearEncErrors();
+  clearFileErrors();
+  clearWordErrors();
+  fieldError("pw", null);
 }));
 markLang();

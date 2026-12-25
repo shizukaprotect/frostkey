@@ -13,6 +13,7 @@ function isFramed(): boolean {
 
 if (isFramed()) {
   const tr = navigator.languages?.some((l) => l.toLowerCase().startsWith("tr"));
+  document.documentElement.lang = tr ? "tr" : "en";
   const box = document.createElement("div");
   box.className = "frame-notice";
   const p = document.createElement("p");

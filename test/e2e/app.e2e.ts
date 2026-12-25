@@ -370,7 +370,7 @@ async function checkKeys(page: Page, text: string): Promise<string> {
 }
 async function selfTest(page: Page): Promise<string[]> {
   await page.click("#st-btn");
-  await page.waitForFunction(() => document.querySelector("#st-out li") && !(document.getElementById("st-btn") as HTMLButtonElement).disabled, null, { timeout: 120_000 });
+  await page.waitForFunction(() => document.querySelector("#st-out li") && !document.getElementById("st-btn")!.hasAttribute("aria-disabled"), null, { timeout: 120_000 });
   return page.locator("#st-out li").allInnerTexts();
 }
 
@@ -534,6 +534,245 @@ test("keyboard: tabs follow the WAI-ARIA pattern", async () => {
   await ctx.close();
 });
 
+const TABS = ["strength", "generate", "passphrase", "hash", "encrypt", "jwt", "key", "selftest"] as const;
+const focused = (page: Page): Promise<string> => page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName || "");
+/** Keeps what the page copies in window.__copied; not every engine lets a test read the clipboard. */
+const fakeClipboard = (ctx: BrowserContext): Promise<unknown> => ctx.addInitScript(() => {
+  const w = window as unknown as { __copied: string[] };
+  w.__copied = [];
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: async (s: string) => { w.__copied.push(s); }, readText: async () => "" } });
+});
+/** Records every text a status line gets: a screen reader reads out each of them. */
+const listen = (page: Page, id: string): Promise<void> => page.evaluate((i) => {
+  const said: string[] = [];
+  (window as unknown as Record<string, unknown>)[`__said-${i}`] = said;
+  const el = document.getElementById(i)!;
+  new MutationObserver(() => { if (el.textContent) said.push(el.textContent); }).observe(el, { childList: true, characterData: true, subtree: true });
+}, id);
+const heard = (page: Page, id: string): Promise<string[]> => page.evaluate((i) => (window as unknown as Record<string, string[]>)[`__said-${i}`]!, id);
+
+test("keyboard: the tab list leaves browser shortcuts alone and shows the open tab on a phone", async () => {
+  const { ctx, page, errors } = await open("#selftest", { viewport: { width: 360, height: 780 } });
+  const box = (await page.locator("#tab-selftest").boundingBox())!;
+  assert.ok(box.x >= 0 && box.x + box.width <= 360, "the open tab is scrolled into view");
+  await page.focus("#tab-selftest");
+  // sent as an event: really pressing Alt+Left would leave the page
+  const taken = await page.evaluate(() => {
+    const e = new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true, cancelable: true });
+    document.activeElement!.dispatchEvent(e);
+    return e.defaultPrevented;
+  });
+  assert.equal(taken, false);
+  assert.equal(await page.getAttribute("#tab-selftest", "aria-selected"), "true");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("keyboard: hashes and fingerprints can be copied, and a second press keeps the button's label", async () => {
+  const { ctx, page, errors } = await open("#hash", {}, async (c) => { await fakeClipboard(c); });
+  const copied = () => page.evaluate(() => (window as unknown as { __copied: string[] }).__copied.at(-1));
+  await page.fill("#hash-in", "abc");
+  await page.waitForFunction(() => /ba7816bf/.test(document.getElementById("hash-out")!.textContent!));
+  await page.getByRole("button", { name: "Copy SHA-256" }).press("Enter");
+  await page.waitForFunction(() => document.getElementById("announce")!.textContent === "Copied");
+  assert.equal(await copied(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  await page.click("#tab-key");
+  await checkKeys(page, JSON.stringify(P256_JWK));
+  await page.getByRole("button", { name: "Copy Thumbprint (RFC 7638)" }).press("Enter");
+  await page.waitForFunction(() => (window as unknown as { __copied: string[] }).__copied.length === 2);
+  assert.equal(await copied(), await page.locator("#key-out .hashes td span").first().textContent());
+
+  await page.click("#tab-generate");
+  await page.focus("#gen-copy");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => /^Copied/.test(document.getElementById("gen-copy")!.textContent!));
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.getElementById("gen-copy")!.textContent === "Copy", null, { timeout: 10_000 });
+  await page.waitForTimeout(3200); // the first press must not bring the message back
+  assert.equal(await page.textContent("#gen-copy"), "Copy");
+  assert.equal(await page.getAttribute("#gen-copy", "aria-label"), null);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("keyboard: the focus never falls back to the page", async () => {
+  const { ctx, page, errors } = await open("#selftest");
+  const press = async (id: string): Promise<void> => { await page.focus(id); await page.keyboard.press("Enter"); };
+  await listen(page, "st-status");
+  await press("#st-btn");
+  await page.waitForSelector("#st-out li");
+  assert.equal(await focused(page), "st-btn", "while it runs");
+  await page.keyboard.press("Enter"); // ignored: it is already running
+  await page.waitForFunction(() => !document.getElementById("st-btn")!.hasAttribute("aria-disabled"), null, { timeout: 120_000 });
+  assert.equal(await focused(page), "st-btn", "when it is done");
+  const said = await heard(page, "st-status");
+  assert.equal(said.length, 2, said.join(" / ")); // running, result
+  assert.match(said[0]!, /^Running/);
+
+  await page.click("#tab-passphrase");
+  await press("#pp-yes");
+  assert.equal(await focused(page), "pp-file-title");
+  await press("#pp-file-back");
+  assert.equal(await focused(page), "pp-ask");
+  await press("#pp-no");
+  await page.waitForSelector("#pp-main:not([hidden])");
+  assert.equal(await focused(page), "pp-lang");
+  await press("#pp-change");
+  assert.equal(await focused(page), "pp-ask");
+  await press("#pp-no");
+  await page.waitForSelector("#pp-main:not([hidden])");
+
+  const word = () => page.evaluate(() => `${document.activeElement?.closest(".chips")?.id} ${document.activeElement?.textContent}`);
+  const names = await page.locator("#pp-chips button").evaluateAll((all) => all.slice(0, 2).map((b) => b.textContent));
+  for (const [i, name] of names.entries()) {
+    await page.locator("#pp-chips button").nth(i).press("Enter");
+    assert.equal(await word(), `pp-chips ${name}`);
+  }
+  await page.locator("#pp-picked button").nth(0).press("Enter");
+  assert.equal(await word(), `pp-picked ${names[1]}`, "on to the next pick");
+  await page.keyboard.press("Enter");
+  assert.equal(await focused(page), "pp-picked-count", "after the last one");
+  await page.locator("#pp-chips button").nth(0).press("Enter");
+  await press("#pp-clear");
+  assert.equal(await focused(page), "pp-picked-count");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("keyboard: every control shows where the focus is", async () => {
+  for (const tab of TABS) {
+    const { ctx, page, errors } = await open(`#${tab}`); // no mouse click before, so the focus counts as visible
+    if (tab === "passphrase") {
+      await page.focus("#pp-no");
+      await page.keyboard.press("Enter");
+      await page.waitForSelector("#pp-main:not([hidden])");
+    }
+    const missing = await page.evaluate((id) => {
+      const out: string[] = [];
+      for (const el of document.querySelectorAll<HTMLElement>(`.tabs [aria-selected=true], #${id} :is(button, input, select, textarea, summary)`)) {
+        if (!el.offsetParent || (el as HTMLButtonElement).disabled || (el.closest(".chips") && el.previousElementSibling)) continue;
+        const border = getComputedStyle(el).borderColor;
+        el.focus();
+        const st = getComputedStyle(el.closest(".drop") ?? el);
+        const ring = st.outlineStyle !== "none" && parseFloat(st.outlineWidth) >= 2 && !/, 0\)$|^transparent$/.test(st.outlineColor);
+        if (!ring && getComputedStyle(el).borderColor === border) out.push(`${el.tagName.toLowerCase()}#${el.id}`);
+      }
+      return out;
+    }, tab);
+    assert.deepEqual(missing, [], tab);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+test("screen reader: an error belongs to its field until the field is edited", async () => {
+  const { ctx, page, errors } = await open("#key");
+  const error = (id: string) => page.evaluate((i) => {
+    const el = document.getElementById(i)!;
+    return el.getAttribute("aria-invalid") === "true" ? document.getElementById(el.getAttribute("aria-describedby")!)!.textContent : null;
+  }, id);
+  await checkKeys(page, "not a key");
+  assert.match((await error("key-in"))!, /not a public key/);
+  await page.fill("#key-in", JSON.stringify(P256_JWK));
+  assert.equal(await error("key-in"), null);
+  assert.equal(await page.getAttribute("#key-in", "aria-describedby"), null);
+
+  await page.click("#tab-strength");
+  await page.click("#pwned-btn");
+  assert.match((await error("pw"))!, /Type a password/);
+  await page.fill("#pw", "x");
+  assert.equal(await error("pw"), null);
+
+  await page.click("#tab-encrypt");
+  await page.click("#enc-btn");
+  assert.match((await error("enc-pw"))!, /Enter a password/);
+  await page.fill("#enc-pw", "demo123");
+  assert.equal(await error("enc-pw"), null);
+  await page.fill("#enc-in", "not encrypted");
+  await page.click("#dec-btn");
+  await page.waitForFunction(() => document.getElementById("enc-in")!.hasAttribute("aria-invalid"));
+  assert.match((await error("enc-in"))!, /not a FrostKey payload/);
+  assert.equal(await error("enc-pw"), null);
+
+  await page.click("#tab-jwt");
+  await page.fill("#jwt-in", "a.b");
+  assert.match((await error("jwt-in"))!, /three dot-separated parts/);
+  await page.waitForFunction(() => /three dot-separated/.test(document.getElementById("announce")!.textContent!));
+  const part = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  await page.fill("#jwt-in", `${part({ alg: "HS256" })}.${part({ sub: "1" })}.AAAA`);
+  assert.equal(await error("jwt-in"), null);
+  await page.click("#jwt-verify");
+  await page.waitForFunction(() => document.getElementById("jwt-key")!.hasAttribute("aria-invalid"));
+  assert.match((await error("jwt-key"))!, /enter the secret/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("screen reader: progress and typing do not flood the status lines", async () => {
+  const { ctx, page, errors } = await open("#encrypt");
+  const file = join(tmp, "progress.bin");
+  await writeFile(file, Buffer.alloc(6 * 1024 * 1024));
+  await page.setInputFiles("#file-in", file);
+  await page.fill("#file-pw", "demo123");
+  await page.waitForFunction(() => !(document.getElementById("file-btn") as HTMLButtonElement).disabled);
+  await listen(page, "file-status");
+  await listen(page, "file-progress");
+  await page.focus("#file-btn");
+  await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), page.keyboard.press("Enter")]);
+  await page.waitForFunction(() => /^Encrypted/.test(document.getElementById("file-status")!.textContent!));
+  assert.equal((await heard(page, "file-status")).length, 2, (await heard(page, "file-status")).join(" / "));
+  assert.ok((await heard(page, "file-progress")).some((s) => /%$/.test(s)), "the percentage is still shown");
+  assert.equal(await focused(page), "file-btn");
+
+  await page.click("#tab-strength");
+  await listen(page, "announce");
+  await page.locator("#pw").pressSequentially("password");
+  await page.waitForFunction(() => document.getElementById("announce")!.textContent, null, { timeout: 10_000 });
+  assert.deepEqual(await heard(page, "announce"), ["Rating: very weak. Crack time: instant."]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("screen reader: words carry their own language, whatever the interface speaks", async () => {
+  const { ctx, page, errors } = await open("#passphrase");
+  await page.click("#pp-no");
+  await page.selectOption("#pp-lang", "tr");
+  await page.waitForFunction(() => document.getElementById("pp-list")!.textContent === "2,113 words");
+  assert.equal(await page.getAttribute("html", "lang"), "en");
+  for (const id of ["#pp-out", "#pp-chips"]) assert.equal(await page.getAttribute(id, "lang"), "tr", id);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("320 px wide (400% zoom): no sideways scrolling, and nothing to press is under 24 px", async () => {
+  for (const locale of ["en-US", "tr-TR"]) {
+    const { ctx, page, errors } = await open("", { viewport: { width: 320, height: 640 }, locale }, async (c) => { await fakeClipboard(c); });
+    for (const tab of TABS) {
+      await page.click(`#tab-${tab}`);
+      if (tab === "generate") await page.click("#gen-copy"); // its label becomes a sentence
+      if (tab === "passphrase") {
+        await page.click("#pp-no");
+        await page.waitForSelector("#pp-chips button");
+        await page.click("#pp-copy");
+      }
+      if (tab === "key") await checkKeys(page, MIXED_JWKS);
+      if (tab === "selftest") await selfTest(page);
+      const problems = await page.evaluate(() => {
+        const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+        const out = wide > 0 ? [`${wide}px too wide`] : [];
+        for (const el of document.querySelectorAll<HTMLElement>("button, select, summary, textarea, input:not([type=checkbox], [type=file]), .checks label, .drop, label.file")) {
+          const r = el.getBoundingClientRect();
+          if (el.offsetParent && (r.width < 24 || r.height < 24)) out.push(`${el.tagName.toLowerCase()}#${el.id} "${el.textContent!.trim().slice(0, 12)}" ${r.width}x${r.height}`);
+        }
+        return out;
+      });
+      assert.deepEqual(problems, [], `${locale}/${tab}`);
+    }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
 test("accessibility: every field has a name and text meets WCAG AA contrast", async () => {
   for (const lang of ["en", "tr"] as const) {
     const { ctx, page, errors } = await open("", { locale: lang === "tr" ? "tr-TR" : "en-US" });
@@ -561,6 +800,11 @@ test("accessibility: every field has a name and text meets WCAG AA contrast", as
           if (!visible(el) && (el as HTMLInputElement).type !== "file") continue;
           const named = el.getAttribute("aria-label") || (el as HTMLInputElement).labels?.length || el.getAttribute("aria-labelledby");
           if (!named) out.push(`no name: #${el.id}`);
+          if ((el as HTMLInputElement).placeholder) {
+            const a = lum(rgb(getComputedStyle(el, "::placeholder").color)), b = lum(bgOf(el));
+            const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+            if (ratio < 4.5) out.push(`${ratio.toFixed(2)}:1 placeholder of #${el.id}`);
+          }
         }
         for (const el of document.querySelectorAll("body *")) {
           if (!visible(el) || (el as HTMLButtonElement).disabled) continue;
