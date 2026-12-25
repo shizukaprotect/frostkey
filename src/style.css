@@ -1,5 +1,6 @@
 [hidden] { display: none !important; }
 html.framecheck body { visibility: hidden; } /* revealed by dist/boot.js once it knows the page is not framed */
+html.framecheck noscript { visibility: visible; position: absolute; top: 0; left: 16px; right: 16px; } /* without JavaScript nothing else is ever shown */
 .frame-notice { max-width: 520px; margin: 18vh auto 0; padding: 22px; text-align: center; background: var(--panel); border: 1px solid var(--seam); border-radius: var(--radius); }
 .frame-notice p { margin: 0 0 12px; }
 :root {

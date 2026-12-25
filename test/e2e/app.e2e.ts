@@ -909,6 +909,18 @@ test("refuses to run inside a frame (clickjacking)", async () => {
   await ctx.close();
 });
 
+test("without JavaScript the page says so, and shows nothing else", async () => {
+  const ctx = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 360, height: 640 } });
+  const page = await ctx.newPage();
+  await page.goto(base);
+  const notice = page.locator("noscript .frame-notice");
+  assert.ok(await notice.isVisible());
+  const box = (await notice.boundingBox())!;
+  assert.ok(box.y >= 0 && box.y + box.height <= 640 && box.x >= 0 && box.x + box.width <= 360, JSON.stringify(box));
+  assert.equal(await page.locator("#pw").isVisible(), false);
+  await ctx.close();
+});
+
 test("service worker serves fresh content when online (network first)", async () => {
   const { ctx, page } = await open();
   await page.evaluate(() => navigator.serviceWorker.ready);
