@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Security
+- **JWT encoding is strict:** verification refuses tokens with padding, spaces, line breaks or stray
+  bits in their base64url (RFC 7515). Such a token used to pass, so one signature had many spellings.
+- **JWT keys are examined:** a valid signature now comes with a warning if the secret is shorter than
+  the hash, the RSA key is under 2048 bits, or the key has the ROCA flaw (CVE-2017-15361). An RSA key
+  with a public exponent of 1 (anyone can sign for it) or an even one is refused.
+- **JWKS:** sets with two keys of the same kid and type, or with shared secrets next to public keys, are
+  refused. So is a key whose `key_ops` does not include `verify`.
+
 ## [1.8.1] — 2026-12-21
 
 Fixes from an internal security review of 1.8.0. No critical or high findings; nothing here was

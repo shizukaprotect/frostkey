@@ -256,7 +256,10 @@ $("jwt-verify").addEventListener("click", async () => {
     if (!r.valid) jwtStatus(t("jwtInvalid", { alg: r.alg }), "err");
     else if (r.mismatches.length) {
       jwtStatus(`${t("jwtValidBut", { alg: r.alg })} ${r.mismatches.map((m) => t("jwtMismatch", { claim: m.claim, expected: m.expected, actual: m.actual })).join(" ")}`, "err");
-    } else jwtStatus(t("jwtValid", { alg: r.alg }), "ok");
+    } else {
+      const weak = r.weaknesses.map((w) => t(`jwtWeak.${w}`, { alg: r.alg }));
+      jwtStatus([t("jwtValid", { alg: r.alg }), ...weak].join(" "), weak.length ? "err" : "ok");
+    }
   } catch (e) {
     if (run === jwtRun) jwtStatus(errText(e), "err");
   }
