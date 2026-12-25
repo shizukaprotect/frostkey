@@ -12,6 +12,19 @@
   you use, and that wrong passwords and damaged text, `.fkey` and `.age` files are refused.
 - Tests that change every byte and cut at every length of encrypted text and files.
 
+### Changed
+- **Keyboard.** Hashes and key fingerprints have a *Copy* button; before, only a click on the text
+  copied them. The focus stays where it was after starting the self-test, a breach check or a file,
+  and after picking a word, and it follows the steps of the passphrase tab. Checkboxes, sliders and
+  file fields show the focus. Alt+Left on a tab goes back in the browser again.
+- **Screen readers.** Errors are tied to their field. The strength rating, problems of a pasted
+  token, search results and copying are announced, once and after you stop typing; the percentage of
+  a file is shown but no longer read out at every step. Word lists are marked with their language,
+  the character sets have names, and hash tables have row headers.
+- **Small screens, zoom and contrast.** No sideways scrolling at 320 px after copying a password,
+  buttons are at least 24 px high, placeholders reach 4.5:1, a tab opened by its link is scrolled into
+  view, and high-contrast modes show the selected tab.
+
 ### Security
 - **JWT, Ed25519:** a public key of tiny order is refused. With such a key, anyone could write a
   signature that passed as valid.

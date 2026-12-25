@@ -30,7 +30,7 @@
         <button type="button" data-lang="tr" aria-pressed="false">TR</button>
       </div>
       <button id="install-btn" class="ghost small" hidden data-i18n="install">Install app</button>
-      <span class="badge" translate="no" data-i18n-title="badgeTitle" title="The Content-Security-Policy allows a single host: the opt-in breach check">local-first · CSP-locked</span>
+      <span class="badge" lang="en" translate="no" data-i18n-title="badgeTitle" title="The Content-Security-Policy allows a single host: the opt-in breach check">local-first · CSP-locked</span>
     </div>
   </header>
 
@@ -81,11 +81,11 @@
       <label class="slider"><span data-i18n="length">Length</span> <b id="gen-len-v">20</b>
         <input id="gen-len" type="range" min="8" max="64" value="20">
       </label>
-      <div class="checks">
-        <label><input type="checkbox" value="lower" checked> a–z</label>
-        <label><input type="checkbox" value="upper" checked> A–Z</label>
-        <label><input type="checkbox" value="digits" checked> 0–9</label>
-        <label><input type="checkbox" value="symbols" checked> !@#</label>
+      <div class="checks" role="group" aria-label="Characters to use" data-i18n-aria-label="charsets">
+        <label><input type="checkbox" value="lower" checked> a–z <span class="sr-only" data-i18n="setLower">lower case</span></label>
+        <label><input type="checkbox" value="upper" checked> A–Z <span class="sr-only" data-i18n="setUpper">upper case</span></label>
+        <label><input type="checkbox" value="digits" checked> 0–9 <span class="sr-only" data-i18n="setDigits">digits</span></label>
+        <label><input type="checkbox" value="symbols" checked> !@# <span class="sr-only" data-i18n="setSymbols">symbols</span></label>
       </div>
       <button id="gen-btn" data-i18n="generate">Generate</button>
     </section>
@@ -95,7 +95,7 @@
       <p class="hint" data-i18n="ppHint">Random words are easier to remember than random characters. Each random word adds log₂(list size) bits, and FrostKey starts with enough words for about 77 bits: 6 from the 7,772-word EFF list, or 7 from the 2,113-word Turkish list. The English list is the EFF Large Wordlist (CC BY 3.0 US).</p>
 
       <div id="pp-start" class="ask">
-        <h3 data-i18n="ppAsk">Do you have your own word file?</h3>
+        <h3 id="pp-ask" tabindex="-1" data-i18n="ppAsk">Do you have your own word file?</h3>
         <div class="choice">
           <button id="pp-yes" data-i18n="ppYes">Yes, use my file</button>
           <button id="pp-no" class="ghost" data-i18n="ppNo">No, use a built-in list</button>
@@ -110,7 +110,7 @@ Frostkey</pre>
       </div>
 
       <div id="pp-filestep" class="ask" hidden>
-        <h3 data-i18n="ppFileTitle">Your word file</h3>
+        <h3 id="pp-file-title" tabindex="-1" data-i18n="ppFileTitle">Your word file</h3>
         <label class="drop" id="pp-drop">
           <input id="pp-file" type="file" accept=".txt,text/plain">
           <span id="pp-file-label" data-i18n="ppFileDrop">Choose or drop a .txt file</span>
@@ -132,7 +132,7 @@ Frostkey</pre>
           <span id="pp-source">–</span>
           <select id="pp-lang" data-i18n-aria-label="ppListLabel" aria-label="Built-in word list">
             <option value="en" data-i18n="langEnglish">English (EFF)</option>
-            <option value="tr">Türkçe</option>
+            <option value="tr" lang="tr">Türkçe</option>
           </select>
           <button id="pp-change" class="ghost small" data-i18n="change">Change</button>
         </div>
@@ -170,7 +170,7 @@ Frostkey</pre>
           <h3 data-i18n="pickTitle">Pick your own words</h3>
           <p class="hint" data-i18n="pickHint">Browse the list and tap words to put them in your passphrase; they land in random positions and the rest is filled with random words. Words you choose yourself are not random, so they do not count towards the entropy above.</p>
           <div class="picked-bar">
-            <span id="pp-picked-count">Picked 0 / 6</span>
+            <span id="pp-picked-count" tabindex="-1">Picked 0 / 6</span>
             <button id="pp-clear" class="ghost small" hidden data-i18n="clear">Clear</button>
           </div>
           <div id="pp-picked" class="chips picked" translate="no"></div>
@@ -219,6 +219,7 @@ Frostkey</pre>
           <button id="file-btn" disabled data-i18n="encDownload">Encrypt &amp; download</button>
         </div>
         <p id="file-status" class="status" role="status"></p>
+        <p id="file-progress" class="status ok"></p>
       </div>
     </section>
 
@@ -239,8 +240,8 @@ Frostkey</pre>
         <p id="jwt-status" class="status" role="status"></p>
       </div>
       <div class="cols">
-        <div><h3>Header</h3><pre id="jwt-h" class="mono" translate="no"></pre></div>
-        <div><h3>Payload</h3><pre id="jwt-p" class="mono" translate="no"></pre></div>
+        <div><h3 lang="en">Header</h3><pre id="jwt-h" class="mono" translate="no"></pre></div>
+        <div><h3 lang="en">Payload</h3><pre id="jwt-p" class="mono" translate="no"></pre></div>
       </div>
     </section>
 
@@ -266,6 +267,8 @@ Frostkey</pre>
       <div id="st-out" class="selftest"></div>
       <p class="hint" data-i18n="stLimits">This finds a broken browser or a bad build. It cannot find a dishonest copy of FrostKey, which could show the same ticks; compare the checksums for that.</p>
     </section>
+    <!-- spoken only: changes that are visible but have no status line of their own -->
+    <p id="announce" class="sr-only" role="status"></p>
   </main>
 
   <footer><span id="version" translate="no">v1.8.1</span> · <a href="SHA256SUMS" data-i18n="checksums">checksums</a> · MIT · <a href="https://github.com/shizukaprotect/frostkey" data-i18n="source">source</a> · <span data-i18n="by">by</span> <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>

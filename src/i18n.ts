@@ -35,6 +35,11 @@ const STATIC_TR: Record<string, string> = {
   copy: "Kopyala",
   length: "Uzunluk",
   generate: "Üret",
+  charsets: "Kullanılacak karakterler",
+  setLower: "küçük harf",
+  setUpper: "büyük harf",
+  setDigits: "rakam",
+  setSymbols: "sembol",
   ppTitle: "Parola cümlesi üretici",
   ppHint: "Rastgele kelimeler, rastgele karakterlerden daha kolay akılda kalır. Her rastgele kelime log₂(liste boyutu) bit ekler; FrostKey yaklaşık 77 bit için yeterli kelimeyle başlar: 7.772 kelimelik EFF listesinden 6, 2.113 kelimelik Türkçe listeden 7 kelime. İngilizce liste EFF Large Wordlist'tir (CC BY 3.0 US).",
   ppAsk: "Kendi kelime dosyan var mı?",
@@ -107,6 +112,9 @@ const STATIC_TR: Record<string, string> = {
 const DYN = {
   en: {
     copied: "Copied",
+    copy: "Copy",
+    copyNamed: "Copy {name}",
+    strengthSaid: "Rating: {label}. Crack time: {time}.",
     hide: "Hide",
     show: "Show",
     bits: "{n} bits",
@@ -226,6 +234,9 @@ const DYN = {
   },
   tr: {
     copied: "Kopyalandı",
+    copy: "Kopyala",
+    copyNamed: "Kopyala: {name}",
+    strengthSaid: "Değerlendirme: {label}. Kırılma süresi: {time}.",
     hide: "Gizle",
     show: "Göster",
     bits: "{n} bit",
