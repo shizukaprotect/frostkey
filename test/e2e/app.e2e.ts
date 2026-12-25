@@ -422,6 +422,25 @@ test("self-test: nothing fails in this browser, and the page stays responsive", 
   await ctx.close();
 });
 
+test("passphrase: a word list that loads slowly does not interrupt a search", async () => {
+  const { ctx, page, errors } = await open("#passphrase");
+  let release = (): void => {};
+  const held = new Promise<void>((done) => { release = done; });
+  await ctx.route("**/wordlists/tr.js", async (route) => { await held; await route.continue(); });
+  await page.click("#pp-no");
+  await page.waitForSelector("#pp-chips button");
+  await page.selectOption("#pp-lang", "tr");
+  await page.locator("#pp-search").pressSequentially("yıl");
+  release();
+  await page.waitForFunction(() => document.getElementById("pp-list")!.textContent === "2,113 words");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "pp-search");
+  await page.keyboard.type("dız");
+  assert.equal(await page.inputValue("#pp-search"), "yıldız");
+  await page.click("#pp-chips button:text-is('yıldız')");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("passphrase: built-in list, picking words, and a .txt word file", async () => {
   const { ctx, page, errors } = await open("#passphrase");
   assert.ok(await page.isVisible("#pp-start"));
