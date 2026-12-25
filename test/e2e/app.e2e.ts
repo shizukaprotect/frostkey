@@ -357,6 +357,44 @@ test("JWT: verifies an HS256 signature and rejects a tampered token", async () =
   await ctx.close();
 });
 
+const P256_JWK = { kty: "EC", crv: "P-256", x: "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU", y: "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0" };
+/** One sound key, one off its curve with a long kid, one with only a note and one that cannot be read. */
+const MIXED_JWKS = JSON.stringify({ keys: [
+  { ...P256_JWK, kid: "good" }, { ...P256_JWK, x: P256_JWK.y, kid: "k".repeat(120) }, { ...P256_JWK, alg: "XY1", kid: "note" }, { kty: "AKP", kid: "other" },
+] });
+async function checkKeys(page: Page, text: string): Promise<string> {
+  await page.fill("#key-in", text);
+  await page.click("#key-btn");
+  await page.waitForFunction(() => document.getElementById("key-status")?.textContent);
+  return (await page.textContent("#key-status"))!;
+}
+test("key check: type, fingerprint and problems; private keys are refused", async () => {
+  const { ctx, page, errors, external } = await open("#key");
+  const { generateKeyPairSync, createHash } = await import("node:crypto");
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 1024 });
+  assert.match(await checkKeys(page, publicKey.export({ type: "spki", format: "pem" }).toString()), /Problems found/);
+  const card = (await page.textContent("#key-out"))!;
+  assert.match(card, /RSA.*1,024 bits/);
+  assert.match(card, /only 1024 bits/);
+  assert.ok(card.includes(createHash("sha256").update(publicKey.export({ type: "spki", format: "der" })).digest("hex")));
+
+  await page.fill("#key-in", "");
+  assert.equal(await page.textContent("#key-status"), "", "an edit clears the old verdict");
+  assert.equal(await page.locator("#key-out .key").count(), 0);
+  assert.equal(await checkKeys(page, JSON.stringify(P256_JWK)), "No known problem found.");
+  assert.match(await checkKeys(page, privateKey.export({ type: "pkcs8", format: "pem" }).toString()), /never paste a private key/);
+  assert.equal(await page.locator("#key-out .key").count(), 0);
+
+  assert.match(await checkKeys(page, MIXED_JWKS), /^3 checked, 1 with problems\. Do not use those\. 1 could not be checked\.$/);
+  assert.equal(await page.locator("#key-out .key").count(), 4);
+  await page.click(".lang button[data-lang='tr']"); // the verdict is translated in place
+  assert.match((await page.textContent("#key-status"))!, /3 anahtar denetlendi, 1 tanesi sorunlu/);
+  assert.match((await page.textContent("#key-out"))!, /eğrisinin üzerinde değil/);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
+  await ctx.close();
+});
+
 test("passphrase: built-in list, picking words, and a .txt word file", async () => {
   const { ctx, page, errors } = await open("#passphrase");
   assert.ok(await page.isVisible("#pp-start"));
@@ -436,6 +474,17 @@ test("fits a phone screen without sideways scrolling", async () => {
   await ctx.close();
 });
 
+test("key check results fit a phone screen in both languages", async () => {
+  for (const locale of ["en-US", "tr-TR"]) {
+    const { ctx, page, errors } = await open("#key", { viewport: { width: 390, height: 780 }, locale });
+    const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    await checkKeys(page, MIXED_JWKS);
+    assert.ok((await overflow()) <= 0, `${locale}: key check is ${await overflow()}px too wide`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
 test("keyboard: tabs follow the WAI-ARIA pattern", async () => {
   const { ctx, page, errors } = await open();
   await page.focus("#tab-strength");
@@ -444,13 +493,13 @@ test("keyboard: tabs follow the WAI-ARIA pattern", async () => {
   assert.ok(await page.isVisible("#generate"));
   assert.equal(await page.getAttribute("#tab-strength", "tabindex"), "-1");
   await page.keyboard.press("End");
-  assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-jwt");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-key");
   await page.keyboard.press("ArrowRight"); // wraps around
   assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-strength");
   await page.keyboard.press("ArrowLeft");
-  assert.equal(await page.getAttribute("#tab-jwt", "aria-selected"), "true");
+  assert.equal(await page.getAttribute("#tab-key", "aria-selected"), "true");
   await page.keyboard.press("Tab"); // leaves the tab list into the panel
-  assert.equal(await page.evaluate(() => document.activeElement?.id), "jwt");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "key");
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -458,9 +507,10 @@ test("keyboard: tabs follow the WAI-ARIA pattern", async () => {
 test("accessibility: every field has a name and text meets WCAG AA contrast", async () => {
   for (const lang of ["en", "tr"] as const) {
     const { ctx, page, errors } = await open("", { locale: lang === "tr" ? "tr-TR" : "en-US" });
-    for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "jwt"]) {
+    for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "jwt", "key"]) {
       await page.click(`#tab-${tab}`);
       if (tab === "passphrase") await page.click("#pp-no").catch(() => {});
+      if (tab === "key") await checkKeys(page, MIXED_JWKS);
       const problems = await page.evaluate(() => {
         const out: string[] = [];
         const rgb = (c: string): number[] => (c.match(/[\d.]+/g) ?? []).map(Number);
@@ -508,6 +558,8 @@ test("passwords and keys are cleared after 5 minutes in the background", async (
   await page.fill("#file-pw", "secret two");
   await page.click("#tab-jwt");
   await page.fill("#jwt-key", "hmac secret");
+  await page.click("#tab-key");
+  await page.fill("#key-in", "pasted by mistake");
   const hide = (state: "hidden" | "visible") => page.evaluate((st) => {
     Object.defineProperty(document, "visibilityState", { value: st, configurable: true });
     document.dispatchEvent(new Event("visibilitychange"));
@@ -518,7 +570,7 @@ test("passwords and keys are cleared after 5 minutes in the background", async (
   assert.equal(await page.inputValue("#enc-pw"), "secret one");
   await hide("hidden");
   await page.clock.runFor(5 * 60_000 + 1000);
-  for (const id of ["#enc-pw", "#file-pw", "#jwt-key"]) assert.equal(await page.inputValue(id), "", id);
+  for (const id of ["#enc-pw", "#file-pw", "#jwt-key", "#key-in"]) assert.equal(await page.inputValue(id), "", id);
   assert.match((await page.textContent("#enc-status"))!, /cleared after 5 minutes/);
   assert.deepEqual(errors, []);
   await ctx.close();
@@ -537,9 +589,10 @@ test("axe-core finds no WCAG A/AA violations", { skip: !axePath && "axe-core is 
       await route.fulfill({ response: res, body: (await res.text()).replace("; require-trusted-types-for 'script'; trusted-types frostkey", "") });
     }));
     await page.addScriptTag({ path: axePath! });
-    for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "jwt"]) {
+    for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "jwt", "key"]) {
       await page.click(`#tab-${tab}`);
       if (tab === "passphrase") await page.click("#pp-no").catch(() => {});
+      if (tab === "key") await checkKeys(page, MIXED_JWKS);
       const violations = await page.evaluate(async () => {
         const axe = (window as unknown as { axe: { run(ctx: Document, o: object): Promise<{ violations: { id: string; impact: string; nodes: { target: string[] }[] }[] }> } }).axe;
         const r = await axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } });

@@ -7,6 +7,7 @@ import {
 import { generatePassphrase, parseWordlist, MIN_WORDS_IN_LIST } from "./passphrase.ts";
 import { encryptStream, openEncrypted, blobSource, fileFormat, MAX_STREAM_BYTES } from "./files.ts";
 import { encryptAge, openAge, isAge, AGE_EXTENSION } from "./age.ts";
+import { inspectKeys, MAX_KEYS, type KeyResult } from "./keys.ts";
 import { useArgon2, useScrypt, useCostGuard, describeKdf } from "./kdf.ts";
 import { scriptURL } from "./trusted.ts";
 import { t, fmt, translateError, setLang, detectLang, lang, numberLocale, type Lang } from "./i18n.ts";
@@ -75,7 +76,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "hidden") return;
   idleTimer = setTimeout(() => {
     let cleared = false;
-    for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=password], #jwt-key, #pw-personal")) {
+    for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=password], #jwt-key, #key-in, #pw-personal")) {
       if (el.value) { el.value = ""; el.dispatchEvent(new Event("input")); cleared = true; }
     }
     if (cleared) $("enc-status").textContent = t("pwCleared", { min: IDLE_MINUTES });
@@ -495,6 +496,75 @@ fileBtn.addEventListener("click", async () => {
   }
 });
 
+// ---------- key check ----------
+const keyIn = $<HTMLTextAreaElement>("key-in");
+let keyRun = 0;
+let keyResult: Awaited<ReturnType<typeof inspectKeys>> | { error: string } | null = null;
+
+/** A row of a fingerprint table; a click copies the value. */
+function fingerprint(label: string, value: string): HTMLTableRowElement {
+  const row = document.createElement("tr");
+  const cell = Object.assign(document.createElement("td"), { textContent: value, title: t("clickToCopy") });
+  cell.addEventListener("click", () => copy(value));
+  row.append(Object.assign(document.createElement("td"), { textContent: label }), cell);
+  return row;
+}
+function keyCard(r: KeyResult, index: number, total: number): HTMLElement {
+  const card = document.createElement("article");
+  card.className = "key";
+  if (total > 1 || r.kid !== undefined) {
+    const title = [total > 1 ? t("keyNth", { i: index + 1 }) : "", r.kid === undefined ? "" : `kid ${r.kid}`].filter(Boolean).join(" · ");
+    card.append(Object.assign(document.createElement("h3"), { textContent: title }));
+  }
+  const notes = Object.assign(document.createElement("ul"), { className: "notes" });
+  if ("error" in r) {
+    notes.append(Object.assign(li(t("keyUnread", { msg: translateError(r.error) })), { className: "bad" }));
+    card.append(notes);
+    return card;
+  }
+  const stats = Object.assign(document.createElement("dl"), { className: "stats" });
+  for (const [label, value] of [[t("keyType"), r.name], [t("keySize"), bits(r.bits)], [t("keySource"), t(`keySource.${r.source}`)]] as const) {
+    const box = document.createElement("div");
+    box.append(Object.assign(document.createElement("dt"), { textContent: label }), Object.assign(document.createElement("dd"), { textContent: value }));
+    stats.append(box);
+  }
+  const table = Object.assign(document.createElement("table"), { className: "hashes" });
+  table.createTBody().append(fingerprint(t("keyThumb"), r.thumbprint), fingerprint(t("keySpki"), r.spkiSha256));
+  notes.append(...r.problems.map(({ code, bad, ...params }) => Object.assign(li(t(`key.${code}`, params)), { className: bad ? "bad" : "" })));
+  card.append(notes, stats, table);
+  return card;
+}
+function renderKeys(): void {
+  const status = $("key-status");
+  const r = keyResult;
+  if (!r || "error" in r) {
+    status.textContent = r ? translateError(r.error) : "";
+    status.className = r ? "status err" : "status";
+    $("key-out").replaceChildren();
+    return;
+  }
+  const read = r.keys.filter((x) => "problems" in x);
+  const n = read.length, unread = r.keys.length - n;
+  const k = read.filter((x) => x.problems.some((p) => p.bad)).length;
+  const verdict = k ? "Bad" : read.some((x) => x.problems.length) ? "Notes" : "Ok";
+  // a key that could not be read has no verdict: its card says why
+  status.textContent = [
+    n ? (r.keys.length > 1 ? t(`keys${verdict}`, { n, k }) : t(`key${verdict}`)) : "",
+    unread ? t("keysUnread", { k: unread }) : "",
+    r.skipped ? t("keysSkipped", { n: MAX_KEYS, k: r.skipped }) : "",
+  ].filter(Boolean).join(" ");
+  status.className = `status ${k || unread ? "err" : "ok"}`;
+  $("key-out").replaceChildren(...r.keys.map((x, i) => keyCard(x, i, r.keys.length)));
+}
+$("key-btn").addEventListener("click", async () => {
+  const run = ++keyRun;
+  const result = await inspectKeys(keyIn.value).catch((e: unknown) => ({ error: (e as Error).message }));
+  if (run !== keyRun) return; // edited meanwhile
+  keyResult = result;
+  renderKeys();
+});
+keyIn.addEventListener("input", () => { keyRun++; keyResult = null; renderKeys(); });
+
 // ---------- breach check ----------
 const pwnedBtn = $<HTMLButtonElement>("pwned-btn");
 const pwnedOut = $("pwned-out");
@@ -738,6 +808,7 @@ langButtons.forEach((b) => b.addEventListener("click", () => {
   $("pw-toggle").textContent = pw.type === "password" ? t("show") : t("hide");
   pwnedOut.textContent = "";
   jwtIn.dispatchEvent(new Event("input"));
+  renderKeys();
   renderHashes(hashIn.value);
   if (picked) fileBtn.textContent = picked.encrypted ? t("decDownload") : t("encDownload");
   if (words.length) { renderSource(); renderChips(); renderPpStats(); }

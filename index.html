@@ -41,6 +41,7 @@
     <button role="tab" id="tab-hash" aria-controls="hash" tabindex="-1" aria-selected="false" data-tab="hash" data-i18n="tabHash">Hash</button>
     <button role="tab" id="tab-encrypt" aria-controls="encrypt" tabindex="-1" aria-selected="false" data-tab="encrypt" data-i18n="tabEncrypt">Encrypt</button>
     <button role="tab" id="tab-jwt" aria-controls="jwt" tabindex="-1" aria-selected="false" data-tab="jwt">JWT</button>
+    <button role="tab" id="tab-key" aria-controls="key" tabindex="-1" aria-selected="false" data-tab="key" data-i18n="tabKey">Key check</button>
   </nav>
 
   <main>
@@ -240,6 +241,18 @@ Frostkey</pre>
         <div><h3>Header</h3><pre id="jwt-h" class="mono" translate="no"></pre></div>
         <div><h3>Payload</h3><pre id="jwt-p" class="mono" translate="no"></pre></div>
       </div>
+    </section>
+
+    <section id="key" class="panel" role="tabpanel" aria-labelledby="tab-key" tabindex="0" hidden>
+      <h2 data-i18n="keyTitle">Public key check</h2>
+      <p class="hint" data-i18n="keyHint">Shows what a public key is and looks for known mistakes: RSA keys that are too short, have a bad exponent, the ROCA flaw or a modulus that is easy to factor, points that are not on their curve, and an algorithm or use that does not fit. Never paste a private key.</p>
+      <textarea id="key-in" rows="6" spellcheck="false" autocomplete="off" translate="no" placeholder="-----BEGIN PUBLIC KEY-----" aria-label="Public key: PEM, certificate, JWK or JWKS" data-i18n-aria-label="keyLabel"></textarea>
+      <div class="row">
+        <button id="key-btn" data-i18n="keyCheck">Check</button>
+        <p id="key-status" class="status" role="status"></p>
+      </div>
+      <div id="key-out" class="keys"></div>
+      <p class="hint" data-i18n="keyLimits">Passing means that no known problem was found, not that the key is safe: a public key cannot show how its private key was made or who has a copy. Certificates are read only for their key; expiry and issuer are not checked.</p>
     </section>
   </main>
 

@@ -76,6 +76,15 @@ a { color: var(--ice); }
   .row { flex-wrap: wrap; }
 }
 
+.keys { display: grid; gap: 16px; min-width: 0; }
+.keys:empty { display: none; }
+.key { display: grid; gap: 10px; min-width: 0; border-top: 1px solid var(--seam); padding-top: 14px; }
+.key h3 { margin: 0; overflow-wrap: anywhere; }
+.key h3 { text-transform: none; letter-spacing: 0; } /* a kid is case-sensitive */
+.keys + .hint { margin-top: 0; }
+.key .hashes td:first-child { white-space: normal; width: 130px; }
+.notes .bad { color: var(--red); }
+
 .sub { border-top: 1px solid var(--seam); padding-top: 16px; display: grid; gap: 12px; }
 .sub h3 { margin: 0; }
 .drop { position: relative; display: grid; place-items: center; min-height: 84px; padding: 14px; text-align: center;

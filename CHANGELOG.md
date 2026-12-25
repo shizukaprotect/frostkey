@@ -2,7 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+- **Key check tab.** Paste a public key (PEM, PKCS#1, certificate, JWK or JWKS) to see its type, size
+  and fingerprints (RFC 7638 thumbprint, SHA-256 of the SPKI) and known problems: short RSA keys, bad
+  exponents, ROCA, a modulus with a small factor, two equal or very close primes, points that are off
+  their curve or of tiny order, and an `alg`, `use` or `key_ops` that does not fit. Private keys are
+  refused. Passing means that no known problem was found, not that a key is safe.
+
 ### Security
+- **JWT, Ed25519:** a public key of tiny order is refused. With such a key, anyone could write a
+  signature that passed as valid.
+- **JWT, RSA:** a valid signature comes with a warning if the key's modulus is easy to factor.
+- **JWK:** a key with any private member (`p`, `q`, `dp`…) is refused as private, not only one with `d`.
 - **JWT encoding is strict:** verification refuses tokens with padding, spaces, line breaks or stray
   bits in their base64url (RFC 7515). Such a token used to pass, so one signature had many spellings.
 - **JWT keys are examined:** a valid signature now comes with a warning if the secret is shorter than

@@ -17,6 +17,7 @@ import { hkdf } from "@noble/hashes/hkdf.js";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { deriveScrypt, checkCost } from "./kdf.ts";
+import { concat } from "./bytes.ts";
 import type { ByteSource } from "./files.ts";
 
 const enc = new TextEncoder();
@@ -57,12 +58,6 @@ export function unb64(s: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-const concat = (...parts: Uint8Array[]): Uint8Array<ArrayBuffer> => {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let o = 0;
-  for (const p of parts) { out.set(p, o); o += p.length; }
-  return out;
-};
 const rand = (n: number): Uint8Array<ArrayBuffer> => crypto.getRandomValues(new Uint8Array(n));
 const scryptSalt = (salt: Uint8Array): Uint8Array<ArrayBuffer> => concat(enc.encode("age-encryption.org/v1/scrypt"), salt);
 const headerKey = (fileKey: Uint8Array): Uint8Array => hkdf(sha256, fileKey, new Uint8Array(0), enc.encode("header"), 32);
