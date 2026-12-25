@@ -64,12 +64,14 @@ test("FK2 text: every byte, every character and every length", async () => {
     const bytes = new Uint8Array(Buffer.from(payload.slice(4), "base64"));
     if (message === "ab") assert.deepEqual(await survivors(damaged(bytes), (b) => decryptText(`FK2.${Buffer.from(b).toString("base64")}`, PW)), []);
 
-    const chars: [string, string][] = range(payload.length).flatMap((i) => [
-      [`character ${i} changed`, `${payload.slice(0, i)}${payload[i] === "B" ? "C" : "B"}${payload.slice(i + 1)}`],
-      [`cut to ${i} characters`, payload.slice(0, i)],
-    ]);
+    const chars: [string, string][] = range(payload.length).map((i) =>
+      [`character ${i} changed`, `${payload.slice(0, i)}${payload[i] === "B" ? "C" : "B"}${payload.slice(i + 1)}`]);
+    // a lost closing "=" takes nothing with it; anything shorter does
+    const full = payload.replace(/=+$/, "").length;
+    for (const i of range(full)) chars.push([`cut to ${i} characters`, payload.slice(0, i)]);
+    for (let i = full; i < payload.length; i++) assert.equal(await decryptText(payload.slice(0, i), PW), message);
     // the letter after the last one stands for the same bytes when its lowest bits are unused
-    const last = payload.replace(/=+$/, "").length - 1;
+    const last = full - 1;
     chars.push(["next letter at the end", payload.slice(0, last) + String.fromCharCode(payload.charCodeAt(last) + 1) + payload.slice(last + 1)]);
     for (const tail of ["=", "A", "AAAA", ".", ".x", " x"]) chars.push([`${JSON.stringify(tail)} added`, payload + tail]);
     assert.deepEqual(await survivors(chars, (p) => decryptText(p, PW)), []);

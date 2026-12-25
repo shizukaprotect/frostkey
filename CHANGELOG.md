@@ -17,9 +17,9 @@
   signature that passed as valid.
 - **JWT, RSA:** a valid signature comes with a warning if the key's modulus is easy to factor.
 - **JWK:** a key with any private member (`p`, `q`, `dp`…) is refused as private, not only one with `d`.
-- **Encrypted text has one spelling:** a payload with extra text after another dot, with stray bits in
-  its last character or without its closing `=` is refused. All of these used to decrypt, to the right
-  text. Line breaks and spaces added by a mail program are still fine.
+- **Altered encrypted text is refused:** a payload with extra text after another dot or with stray bits
+  in its last character used to decrypt, to the right text. Line breaks and spaces added by a mail
+  program, and a closing `=` lost in copying, are still fine.
 - **JWT encoding is strict:** verification refuses tokens with padding, spaces, line breaks or stray
   bits in their base64url (RFC 7515). Such a token used to pass, so one signature had many spellings.
 - **JWT keys are examined:** a valid signature now comes with a warning if the secret is shorter than

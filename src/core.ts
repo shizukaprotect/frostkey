@@ -58,10 +58,12 @@ export async function encryptText(plaintext: string, password: string, kdf: Kdf 
 export async function decryptText(payload: string, password: string, legacyIterations = PBKDF2_ITERATIONS): Promise<string> {
   const [magic, wrapped, ...rest] = String(payload).trim().split(".");
   if ((magic !== "FK1" && magic !== "FK2") || !wrapped || rest.length) throw new Error("not a FrostKey payload");
-  const body = wrapped.replace(/\s+/g, ""); // mail programs break long lines
+  const text = wrapped.replace(/\s+/g, ""); // mail programs break long lines
+  // A closing "=" is easily lost in copying. It carries nothing, so it is put back.
+  const body = text + "=".repeat(-text.length & 3);
   let blob: Uint8Array<ArrayBuffer>;
   try { blob = fromBase64(body); } catch { throw new Error("payload is not valid base64"); }
-  // atob ignores missing padding and unused bits in the last character, so check both here
+  // atob ignores unused bits in the last character, so check them here
   if (toBase64(blob) !== body) throw new Error("the end of the payload is missing or was changed");
   let key: CryptoKey, iv: Uint8Array<ArrayBuffer>, ct: Uint8Array<ArrayBuffer>, aad: Uint8Array<ArrayBuffer> | undefined;
   if (magic === "FK1") {
