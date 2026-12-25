@@ -757,16 +757,18 @@ test("320 px wide (400% zoom): no sideways scrolling, and nothing to press is un
       }
       if (tab === "key") await checkKeys(page, MIXED_JWKS);
       if (tab === "selftest") await selfTest(page);
-      const problems = await page.evaluate(() => {
-        const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
-        const out = wide > 0 ? [`${wide}px too wide`] : [];
+      const problems = await page.evaluate((where) => {
+        const width = document.documentElement.clientWidth, wide = document.documentElement.scrollWidth - width;
+        // name what sticks out, or the message says nothing about where to look
+        const past = [...document.querySelectorAll<HTMLElement>("body *")].filter((el) => el.getBoundingClientRect().right > width && !el.closest(".tabs"));
+        const out = wide > 0 ? [`${where}: ${wide}px too wide: ${past.map((el) => `${el.tagName.toLowerCase()}#${el.id}.${el.className} to ${el.getBoundingClientRect().right}`).join(", ")}`] : [];
         for (const el of document.querySelectorAll<HTMLElement>("button, select, summary, textarea, input:not([type=checkbox], [type=file]), .checks label, .drop, label.file")) {
           const r = el.getBoundingClientRect();
           if (el.offsetParent && (r.width < 24 || r.height < 24)) out.push(`${el.tagName.toLowerCase()}#${el.id} "${el.textContent!.trim().slice(0, 12)}" ${r.width}x${r.height}`);
         }
         return out;
-      });
-      assert.deepEqual(problems, [], `${locale}/${tab}`);
+      }, `${locale}/${tab}`);
+      assert.deepEqual(problems, []);
     }
     assert.deepEqual(errors, []);
     await ctx.close();
