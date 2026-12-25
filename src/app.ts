@@ -761,13 +761,19 @@ async function builtinList(lang: "en" | "tr"): Promise<readonly string[]> {
   lists[lang] ??= lang === "tr" ? (await import("./wordlists/tr.ts")).default : (await import("./wordlists/en.ts")).default;
   return lists[lang]!;
 }
-/** Shows one step and moves the focus into it: the button that led here is hidden now. */
+/**
+ * Shows one step. The focus moves into it if the button that led here is hidden now, but it is
+ * never taken from someone who went on typing elsewhere while a word list was loading.
+ */
 function step(name: "start" | "file" | "main"): void {
+  const from = document.activeElement;
+  const lost = !from || from === document.body || ["pp-start", "pp-filestep", "pp-main"].some((id) => id !== PP_STEP[name] && $(id).contains(from));
   $("pp-start").hidden = name !== "start";
   $("pp-filestep").hidden = name !== "file";
   $("pp-main").hidden = name !== "main";
-  $({ start: "pp-ask", file: "pp-file-title", main: source === "custom" ? "pp-change" : "pp-lang" }[name]).focus();
+  if (lost) $({ start: "pp-ask", file: "pp-file-title", main: source === "custom" ? "pp-change" : "pp-lang" }[name]).focus();
 }
+const PP_STEP = { start: "pp-start", file: "pp-filestep", main: "pp-main" };
 const locale = (): string => (source === "tr" ? "tr" : "en");
 
 async function useSource(next: typeof source): Promise<void> {
