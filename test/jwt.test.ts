@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { verifyJwt } from "../src/core.ts";
+import { isRoca, verifyJws, verifyJwt } from "../src/core.ts";
 
 const enc = new TextEncoder();
 const b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
@@ -16,13 +16,14 @@ async function spkiPem(key: CryptoKey) {
 }
 const tamper = (t: string) => { const p = t.split("."); p[1] = part({ sub: "1", name: "Mallory" }); return p.join("."); };
 
+const SECRET = "a shared secret that is long enough, even for HS512, at 64 bytes!!";
 for (const bits of [256, 384, 512]) {
   test(`HS${bits}: right secret valid, wrong secret and tampered invalid`, async () => {
-    const key = await crypto.subtle.importKey("raw", enc.encode("s3cret"), { name: "HMAC", hash: `SHA-${bits}` }, false, ["sign"]);
+    const key = await crypto.subtle.importKey("raw", enc.encode(SECRET), { name: "HMAC", hash: `SHA-${bits}` }, false, ["sign"]);
     const t = await sign(`HS${bits}`, (d) => crypto.subtle.sign("HMAC", key, d));
-    assert.deepEqual(await verifyJwt(t, "s3cret"), { valid: true, alg: `HS${bits}`, mismatches: [] });
+    assert.deepEqual(await verifyJwt(t, SECRET), { valid: true, alg: `HS${bits}`, weaknesses: [], mismatches: [] });
     assert.equal((await verifyJwt(t, "wrong")).valid, false);
-    assert.equal((await verifyJwt(tamper(t), "s3cret")).valid, false);
+    assert.equal((await verifyJwt(tamper(t), SECRET)).valid, false);
   });
 }
 
@@ -109,4 +110,74 @@ test("expected iss and aud are reported when they do not match", async () => {
     { claim: "iss", expected: "https://evil.example", actual: "https://issuer.example" },
     { claim: "aud", expected: "nobody", actual: "frostkey, other" },
   ]);
+});
+
+// ---- strict encoding and weak keys ----
+async function hs256(secret: string, payload = part({ sub: "1" }), header = part({ alg: "HS256" })) {
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const head = `${header}.${payload}`;
+  return `${head}.${b64u(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(head))))}`;
+}
+
+test("only one spelling of a signature is accepted", async () => {
+  const token = await hs256(SECRET);
+  const [h, p, sig] = token.split(".") as [string, string, string];
+  assert.equal((await verifyJws(token, SECRET)).valid, true);
+  // 32 bytes leave two unused bits in the last character: the next letter decodes to the same bytes.
+  const last = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const sibling = sig.slice(0, -1) + last[last.indexOf(sig.at(-1)!) + 1]!;
+  assert.deepEqual(Buffer.from(sibling, "base64url"), Buffer.from(sig, "base64url"));
+  for (const bad of [`${sig}=`, `${sig.slice(0, 5)} ${sig.slice(5)}`, `${sig.slice(0, 5)}\n${sig.slice(5)}`, sibling]) {
+    await assert.rejects(verifyJws(`${h}.${p}.${bad}`, SECRET), /strict base64url/, JSON.stringify(bad));
+  }
+  // Correctly signed, but the signed text itself is not base64url.
+  await assert.rejects(verifyJws(await hs256(SECRET, `${p}==`), SECRET), /strict base64url/);
+  await assert.rejects(verifyJws(await hs256(SECRET, p, `${h.slice(0, 4)} ${h.slice(4)}`), SECRET), /base64url/);
+});
+
+test("a short secret is reported, and one of the right length is not", async () => {
+  assert.deepEqual((await verifyJwt(await hs256("x".repeat(31)), "x".repeat(31))).weaknesses, ["short-secret"]);
+  assert.deepEqual((await verifyJwt(await hs256("x".repeat(32)), "x".repeat(32))).weaknesses, []);
+});
+
+test("RSA keys: 1024 bits is reported, 2048 is not, an exponent of 1 or an even one is refused", async () => {
+  for (const [modulusLength, weaknesses] of [[1024, ["small-rsa"]], [2048, []]] as const) {
+    const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength });
+    const head = `${part({ alg: "RS256" })}.${part({ sub: "1" })}`;
+    const token = `${head}.${createSign("SHA256").update(head).sign(privateKey).toString("base64url")}`;
+    const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
+    assert.deepEqual(await verifyJwt(token, pem), { valid: true, alg: "RS256", weaknesses, mismatches: [] });
+    // 1, 2, 65536, and 1 behind a leading zero byte
+    for (const e of ["AQ", "Ag", "AQAA", "AAE"]) {
+      const jwk = { ...publicKey.export({ format: "jwk" }), e };
+      await assert.rejects(verifyJwt(token, JSON.stringify(jwk)), /exponent is unusable|does not fit/, e);
+    }
+  }
+});
+
+test("the ROCA fingerprint is found in a modulus built that way, and not in sound ones", () => {
+  // Powers of 65537 modulo a product of the small primes look like the flawed library's output.
+  const m = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109,
+    113, 127, 131, 137, 139, 149, 151, 157].reduce((a, p) => a * BigInt(p), 1n);
+  let n = 1n;
+  for (let i = 0; i < 1234; i++) n = (n * 65_537n) % m;
+  const bytes = (x: bigint) => { const h = x.toString(16); return Uint8Array.from(Buffer.from(h.length % 2 ? `0${h}` : h, "hex")); };
+  assert.equal(isRoca(bytes(n + m * 98_765_432_109n)), true);
+  assert.equal(isRoca(bytes(n + m * 98_765_432_109n + 2n)), false);
+  for (let i = 0; i < 200; i++) assert.equal(isRoca(crypto.getRandomValues(new Uint8Array(256))), false);
+});
+
+test("ambiguous key sets and keys for another purpose are refused", async () => {
+  const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  const { key_ops: _ops, ext: _ext, ...ec } = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  const head = `${part({ alg: "ES256", kid: "a" })}.${part({ sub: "1" })}`;
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, enc.encode(head));
+  const token = `${head}.${b64u(new Uint8Array(sig))}`;
+  const check = (key: object) => verifyJwt(token, JSON.stringify(key));
+  assert.equal((await check({ keys: [{ ...ec, kid: "a" }] })).valid, true);
+  await assert.rejects(check({ keys: [{ ...ec, kid: "a" }, { ...ec, kid: "a" }] }), /several keys/);
+  assert.equal((await check({ keys: [{ kty: "RSA", n: "AQAB", e: "AQAB", kid: "a" }, { ...ec, kid: "a" }] })).valid, true);
+  assert.equal((await check({ ...ec, use: "sig", alg: "ES256", key_ops: ["verify"], ext: false })).valid, true);
+  await assert.rejects(check({ keys: [{ ...ec, kid: "a" }, { kty: "oct", k: "AAAA", kid: "b" }] }), /mixes shared secrets/);
+  await assert.rejects(check({ ...ec, key_ops: ["deriveBits"] }), /not for signatures/);
 });
