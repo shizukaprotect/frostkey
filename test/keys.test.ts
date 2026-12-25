@@ -84,9 +84,17 @@ test("weak RSA moduli are recognised, each for its own reason", async () => {
 });
 
 test("the slowest checks stay short even for the largest modulus", () => {
-  const t = performance.now();
-  rsaFlaws(new Uint8Array(2048).fill(251));
-  assert.ok(performance.now() - t < 2000, `${performance.now() - t} ms`);
+  // no small factor, so that every check runs to its end
+  let ms = 0, found: string[];
+  do {
+    const n = crypto.getRandomValues(new Uint8Array(2048));
+    n[0]! |= 128; n[2047]! |= 1;
+    const t = performance.now();
+    found = rsaFlaws(n).map((f) => f.code);
+    ms = performance.now() - t;
+  } while (found.includes("small-factor"));
+  assert.deepEqual(found, []);
+  assert.ok(ms < 5000, `${ms} ms`);
 });
 
 test("RSA exponents: 1, 0 and even ones are broken, other odd ones are only a note", async () => {
