@@ -30,6 +30,7 @@ h1 { font-size: 20px; margin: 0; letter-spacing: .02em; }
 .tabs button:hover { color: var(--text); }
 .panel { background: var(--panel); border: 1px solid var(--seam); border-radius: var(--radius); padding: 22px; margin-top: 18px; display: grid; gap: 14px; }
 .panel[hidden] { display: none; }
+.panel > * { min-width: 0; } /* a wide child must not widen the whole column */
 h2 { margin: 0; font-size: 17px; }
 h3 { margin: 0 0 6px; font-size: 13px; color: var(--dim); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 .hint { margin: -6px 0 0; color: var(--dim); font-size: 13px; }
@@ -63,7 +64,7 @@ input[type=range] { accent-color: var(--accent); width: 100%; min-height: 24px; 
 .checks label { min-height: 24px; }
 .checks input { accent-color: var(--accent); }
 .file { color: var(--dim); font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.file input { color: var(--dim); font-size: 13px; }
+.file input { color: var(--dim); font-size: 13px; min-width: 0; max-width: 100%; }
 .hashes { width: 100%; border-collapse: collapse; font: 13px var(--mono); }
 .hashes :is(td, th) { padding: 8px 6px; border-top: 1px solid var(--seam); vertical-align: baseline; }
 .hashes th { color: var(--dim); font-weight: inherit; text-align: left; white-space: nowrap; width: 80px; }
