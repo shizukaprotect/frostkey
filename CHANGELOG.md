@@ -8,12 +8,16 @@
   exponents, ROCA, a modulus with a small factor, two equal or very close primes, points that are off
   their curve or of tiny order, and an `alg`, `use` or `key_ops` that does not fit. Private keys are
   refused. Passing means that no known problem was found, not that a key is safe.
+- Tests that change every byte and cut at every length of encrypted text and files.
 
 ### Security
 - **JWT, Ed25519:** a public key of tiny order is refused. With such a key, anyone could write a
   signature that passed as valid.
 - **JWT, RSA:** a valid signature comes with a warning if the key's modulus is easy to factor.
 - **JWK:** a key with any private member (`p`, `q`, `dp`…) is refused as private, not only one with `d`.
+- **Encrypted text has one spelling:** a payload with extra text after another dot, with stray bits in
+  its last character or without its closing `=` is refused. All of these used to decrypt, to the right
+  text. Line breaks and spaces added by a mail program are still fine.
 - **JWT encoding is strict:** verification refuses tokens with padding, spaces, line breaks or stray
   bits in their base64url (RFC 7515). Such a token used to pass, so one signature had many spellings.
 - **JWT keys are examined:** a valid signature now comes with a warning if the secret is shorter than
@@ -21,6 +25,10 @@
   with a public exponent of 1 (anyone can sign for it) or an even one is refused.
 - **JWKS:** sets with two keys of the same kid and type, or with shared secrets next to public keys, are
   refused. So is a key whose `key_ops` does not include `verify`.
+
+### Fixed
+- A token whose header or payload is `null`, or a JWKS with an entry that is not a key, gave an
+  internal error instead of a message.
 
 ## [1.8.1] — 2026-12-21
 

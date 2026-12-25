@@ -352,6 +352,7 @@ const ERRORS_TR: [RegExp, string][] = [
   [/^cancelled: the key-derivation settings are too heavy$/, "İptal edildi: anahtar türetme ayarları çok ağır."],
   [/^unsupported algorithm: (.+)$/, "Desteklenmeyen algoritma: $1"],
   [/^the key or certificate is malformed$/, "Anahtar ya da sertifika bozuk."],
+  [/^the end of the payload is missing or was changed$/, "Şifreli metnin sonu eksik ya da değiştirilmiş."],
   [/^the JWKS holds something that is not a key$/, "JWKS'te anahtar olmayan bir şey var."],
   [/^the JWKS is empty$/, "JWKS boş."],
   [/^the JWK has no valid (\S+)$/, "JWK'da geçerli bir $1 alanı yok."],

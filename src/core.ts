@@ -56,10 +56,13 @@ export async function encryptText(plaintext: string, password: string, kdf: Kdf 
 
 /** Decrypts FK2 and legacy FK1 payloads. `legacyIterations` only applies to FK1, which does not store it. */
 export async function decryptText(payload: string, password: string, legacyIterations = PBKDF2_ITERATIONS): Promise<string> {
-  const [magic, body] = String(payload).trim().split(".");
-  if ((magic !== "FK1" && magic !== "FK2") || !body) throw new Error("not a FrostKey payload");
+  const [magic, wrapped, ...rest] = String(payload).trim().split(".");
+  if ((magic !== "FK1" && magic !== "FK2") || !wrapped || rest.length) throw new Error("not a FrostKey payload");
+  const body = wrapped.replace(/\s+/g, ""); // mail programs break long lines
   let blob: Uint8Array<ArrayBuffer>;
   try { blob = fromBase64(body); } catch { throw new Error("payload is not valid base64"); }
+  // atob ignores missing padding and unused bits in the last character, so check both here
+  if (toBase64(blob) !== body) throw new Error("the end of the payload is missing or was changed");
   let key: CryptoKey, iv: Uint8Array<ArrayBuffer>, ct: Uint8Array<ArrayBuffer>, aad: Uint8Array<ArrayBuffer> | undefined;
   if (magic === "FK1") {
     if (blob.length < 16 + 12 + 16) throw new Error("payload is truncated");
@@ -323,8 +326,10 @@ export interface JwtReport {
 }
 
 function parseJwtPart(part: string, what: string): Record<string, unknown> {
-  try { return JSON.parse(dec.decode(fromBase64Url(part))) as Record<string, unknown>; }
-  catch { throw new Error(`${what} is not valid base64url JSON`); }
+  let value: unknown;
+  try { value = JSON.parse(dec.decode(fromBase64Url(part))); } catch { /* reported below */ }
+  if (typeof value !== "object" || value === null) throw new Error(`${what} is not valid base64url JSON`);
+  return value as Record<string, unknown>;
 }
 
 export function decodeJwt(token: string): JwtReport {

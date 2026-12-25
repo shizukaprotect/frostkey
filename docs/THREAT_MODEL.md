@@ -54,4 +54,5 @@ privately (see [SECURITY.md](../SECURITY.md)).
 | Page boot | `src/boot.ts`, `index.html` (CSP), `src/trusted.ts` | Frame check, CSP directives, Trusted Types policy |
 
 Test vectors and fixtures: RFC 9106 (Argon2), files made by the age CLI and openssl in
-`test/fixtures/`, cross-checks against an independent Argon2 in `test/reference/`.
+`test/fixtures/`, cross-checks against an independent Argon2 in `test/reference/`, and systematic damage to every
+format in `test/negative.test.ts`.
