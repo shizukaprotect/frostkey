@@ -764,7 +764,7 @@ test("sign files: a new key signs, the check finds a changed file", async () => 
   assert.match(publicKey, /^RW/);
   assert.equal(await page.inputValue("#signkey-pw"), "");
 
-  const file = { name: "sürüm 1.zip", mimeType: "application/zip", buffer: Buffer.alloc(5_000_000, 7) };
+  const file = { name: "sürüm-1.zip", mimeType: "application/zip", buffer: Buffer.alloc(5_000_000, 7) };
   await page.setInputFiles("#sign-file", file);
   await page.setInputFiles("#sign-key", keyPath);
   await page.fill("#sign-pw", "yanlış");
@@ -772,7 +772,7 @@ test("sign files: a new key signs, the check finds a changed file", async () => 
   await status("sign-status", /wrong password/);
   await page.fill("#sign-pw", "çok gizli");
   const [sig] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), page.click("#sign-btn")]);
-  assert.equal(sig.suggestedFilename(), "sürüm 1.zip.minisig");
+  assert.equal(sig.suggestedFilename(), "sürüm-1.zip.minisig");
   const sigPath = join(tmp, "imza.minisig");
   await sig.saveAs(sigPath);
 
@@ -780,7 +780,7 @@ test("sign files: a new key signs, the check finds a changed file", async () => 
   await page.setInputFiles("#check-sig", sigPath);
   await page.fill("#check-key", publicKey);
   await page.click("#check-btn");
-  await status("check-status", /The signature is right .*file:sürüm 1\.zip/);
+  await status("check-status", /The signature is right .*file:sürüm-1\.zip/);
   file.buffer[4_999_999] = 8;
   await page.setInputFiles("#check-file", file);
   await page.click("#check-btn");

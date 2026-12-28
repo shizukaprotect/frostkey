@@ -61,7 +61,7 @@ test("scrypt settings follow libsodium's limits", () => {
   for (const [o, m] of [[1n << 40n, 1n << 40n], [33_554_432n, 1n << 24n], [0n, 0n]] as const) assert.throws(() => scryptCost(o, m), /unsupported/);
 });
 
-test("the minisign tool reads our keys and signatures, and we read its", { skip: !hasMinisign && "minisign is not installed" }, async () => {
+test("the minisign tool reads our keys and signatures, and we read its", { skip: !hasMinisign && !process.env.CI && "minisign is not installed" }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "sign-")), at = (name: string): string => join(dir, name);
   const data = Uint8Array.from({ length: 300_000 }, (_, i) => i * 7);
   writeFileSync(at("dosya.bin"), data);
