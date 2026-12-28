@@ -62,7 +62,7 @@ after(async () => {
 });
 
 /** Every tool; each is a section with its own address. */
-const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "cert", "page", "leak", "link", "scan", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
+const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "cert", "doc", "page", "leak", "link", "scan", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
 async function go(page: Page, tool: (typeof TOOLS)[number] | "home"): Promise<void> {
   await page.evaluate((id) => { location.hash = id; }, tool);
   await page.waitForSelector(`#${tool}:not([hidden])`);
@@ -960,6 +960,25 @@ test("read a certificate: a chain, its problems and the host name", async () => 
   await page.waitForFunction(() => /Not valid for/.test(document.getElementById("cert-out")!.textContent!));
   await page.fill("#cert-in", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----");
   await page.waitForFunction(() => /malformed/.test(document.getElementById("cert-status")!.textContent!));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("check a document: a macro file and a PDF", async () => {
+  const { ctx, page, errors } = await open("#doc");
+  const docs = JSON.parse(await readFile(new URL("../fixtures/docs.json", import.meta.url), "utf8")) as Record<string, string>;
+  const give = async (name: string): Promise<void> => {
+    await page.setInputFiles("#doc-file", { name, mimeType: "application/octet-stream", buffer: Buffer.from(docs[name]!, "base64") });
+    await page.waitForFunction(() => /careful|nothing/.test(document.getElementById("doc-status")!.textContent!));
+  };
+  await give("remote.docx");
+  assert.equal(await page.textContent("#doc-status"), "Word: be careful");
+  assert.match((await page.textContent("#doc-notes"))!, /template.*http:\/\/bad\.example\/a\.dotm/);
+  await give("script.pdf");
+  assert.match((await page.textContent("#doc-notes"))!, /JavaScript/);
+  await page.click("#doc-links");
+  await page.waitForSelector("#link:not([hidden])");
+  assert.match(await page.inputValue("#link-in"), /example\.com/);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

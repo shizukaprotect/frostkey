@@ -43,6 +43,7 @@
 | **Find leaked keys** | Finds passwords, tokens and private keys in a text or file, and makes a copy without them | The 251 content rules and the classifier of [HushHound](https://github.com/shizukaprotect/hushhound), which also scans Git histories, archives and encoded values |
 | **Locked page** | Puts a note and a file into one HTML file that opens with a password | AES-256-GCM, key from PBKDF2-SHA-256 with 1,000,000 rounds (built into every browser). The page needs no FrostKey and no network, and forbids itself every request |
 | **Read a certificate** | Names, validity, issuer, key and fingerprints of a certificate or chain, with warnings | X.509 (RFC 5280), own parser; signatures checked along the chain with WebCrypto. Knows no list of trusted authorities and no revocation |
+| **Check a document** | Macros, scripts, remote templates, DDE, attached files, hidden sheets and text, tracked changes, author | Own readers for ZIP, the old Office container, VBA source, RTF and PDF. Nothing is opened or run. Not a virus scanner |
 | **Hash** | SHA-1 / 256 / 384 / 512 of text or a file | `crypto.subtle.digest` |
 | **Encrypt** | Password-based encryption of text **and files** up to 4 GB | AES-256-GCM, key from **Argon2id** (19 MiB, 2 passes), files in authenticated 1 MiB chunks. Or **age** files: a password (scrypt) or age key pairs (X25519), ChaCha20-Poly1305 |
 | **Sign files** | Signs files and checks signatures, makes key pairs | The format of [minisign](https://jedisct1.github.io/minisign/): Ed25519 (the browser's) over BLAKE2b-512. Private keys are files locked with a password (scrypt, 128 MiB) |
@@ -189,6 +190,7 @@ src/link.ts             the link check (link-ui.ts: the tool)
 src/leak.ts             the search for leaked keys (leak-ui.ts: the tool), rules and classifier from HushHound
 src/page.ts             the locked page (page-ui.ts: the tool)
 src/cert.ts             the certificate reader (cert-ui.ts: the tool)
+src/doc.ts              the document check (doc-ui.ts: the tool), ole.ts and zip.ts: the containers
 src/random.ts           UUIDs (random-ui.ts: the tool)
 src/core.ts             text encryption, generator, strength, JWT, breach check
 src/keys.ts             reads public keys and looks for known problems
