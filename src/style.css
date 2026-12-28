@@ -251,8 +251,22 @@ input[type=search]:focus { border-color: var(--accent); }
   }
 }
 
+.qr:empty { display: none; }
+.qr svg { display: block; width: min(100%, 340px); height: auto; margin: 0 auto; border-radius: 16px; }
+#print { display: none; }
+@page { margin: 16mm; }
+@media print {
+  body { background: #fff; color: #000; }
+  body > :not(#print) { display: none !important; }
+  #print { display: block; }
+  #print section { break-after: page; break-inside: avoid; text-align: center; }
+  #print section:last-child { break-after: auto; }
+  #print svg { width: 11cm; height: auto; margin: 6mm 0; }
+  #print p { white-space: pre-line; font-size: 11pt; overflow-wrap: anywhere; }
+}
+
 /* keyboard focus: always visible, never shown for mouse clicks */
-:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; border-radius: 6px; }
+:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }
 .drop:has(input:focus-visible) { outline: 2px solid var(--ice); outline-offset: 2px; } /* its input is transparent */
 /* text fields get the accent border; the transparent outline appears in high-contrast modes, which drop shadows */
 input:is([type=password], [type=text], [type=search]):focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid transparent; }

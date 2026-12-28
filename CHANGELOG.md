@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.11.0] — 2026-12-28
+
+### Added
+- **QR codes** for text, links, keys and Wi-Fi networks, to save as PNG or SVG or to print. The parts of a split key have a
+  *QR code* button and can be printed, one page per part.
+
 ## [1.10.0] — 2026-12-28
 
 ### Added

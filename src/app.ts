@@ -17,6 +17,7 @@ import { $, announce, copy, copyRow, download, errText, fieldError, isBusy, setB
 import { arrangeHome } from "./home.ts";
 import "./palette.ts";
 import "./theme.ts";
+import { printSheets, renderQr, showQr } from "./qr-ui.ts";
 import { renderRandom } from "./random-ui.ts";
 import { t, fmt, translateError, setLang, lang, numberLocale, type Lang } from "./i18n.ts";
 
@@ -74,7 +75,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "hidden") return;
   idleTimer = setTimeout(() => {
     let cleared = false;
-    for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=password], #file-key, #jwt-key, #key-in, #split-in, #join-in, #pw-personal")) {
+    for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=password], #file-key, #jwt-key, #key-in, #split-in, #join-in, #qr-in, #qr-wifi-pw, #pw-personal")) {
       if (el.value) { el.value = ""; el.dispatchEvent(new Event("input")); cleared = true; }
     }
     if (cleared) $("enc-status").textContent = t("pwCleared", { min: IDLE_MINUTES });
@@ -918,13 +919,27 @@ function numbers(select: HTMLSelectElement, to: number, value: number): void {
 numbers(splitTotal, MOST_PARTS, 5);
 numbers(splitNeeded, 5, 3);
 
+const SPLIT_URL = "https://shizukaprotect.github.io/frostkey/#split";
 /** What is saved for one part: the part itself in short lines, and how to use it for whoever finds it. */
 function partFile(text: string, n: number, total: number, needed: number): string {
-  const note = t("partNote", { n, total, needed, url: "https://shizukaprotect.github.io/frostkey/#split" });
+  const note = t("partNote", { n, total, needed, url: SPLIT_URL });
   return `${note.split("\n").map((line) => `# ${line}`).join("\n")}\n${text.replace(/(.{64})(?=.)/g, "$1\n")}\n`;
 }
+/** Longer parts would need a code too dense to scan from paper. */
+const PRINT_MOST = 1000;
+$("split-print").addEventListener("click", () => {
+  if (!parts) return;
+  const { texts, needed } = parts, total = texts.length;
+  printSheets(texts.map((text, i) => ({
+    title: `FrostKey: ${t("partOf", { n: i + 1, total })}`,
+    note: t("partNote", { n: i + 1, total, needed, url: SPLIT_URL }),
+    content: text.toUpperCase(), // capital letters make a much smaller code, and a part means the same in both
+    text,
+  })));
+});
 function renderParts(): void {
   const { texts, needed } = parts ?? { texts: [], needed: 0 };
+  $("split-print").hidden = !parts || texts[0]!.length > PRINT_MOST;
   $("split-out").replaceChildren(...texts.map((text, i) => {
     const name = t("partOf", { n: i + 1, total: texts.length });
     const button = (label: string, press: (b: HTMLElement) => void): HTMLButtonElement => {
@@ -938,6 +953,7 @@ function renderParts(): void {
     row.append(
       button(t("copy"), (b) => { void copy(text, b, true); }),
       button(t("save"), () => download(new Blob([partFile(text, i + 1, texts.length, needed)], { type: "text/plain" }), `frostkey-part-${i + 1}-of-${texts.length}.txt`)),
+      button(t("showQr"), () => showQr(text.toUpperCase())),
     );
     const code = Object.assign(document.createElement("p"), { className: "mono part", textContent: text, translate: false });
     const item = document.createElement("li");
@@ -1031,6 +1047,7 @@ langButtons.forEach((b) => b.addEventListener("click", () => {
   renderParts();
   arrangeHome();
   renderRandom();
+  renderQr();
   renderSelfTest();
   renderHashes(hashIn.value);
   showLock();

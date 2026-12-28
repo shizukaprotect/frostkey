@@ -62,7 +62,7 @@ after(async () => {
 });
 
 /** Every tool; each is a section with its own address. */
-const TOOLS = ["strength", "generate", "passphrase", "encrypt", "split", "hash", "jwt", "key", "selftest", "random"] as const;
+const TOOLS = ["strength", "generate", "passphrase", "encrypt", "split", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
 async function go(page: Page, tool: (typeof TOOLS)[number] | "home"): Promise<void> {
   await page.evaluate((id) => { location.hash = id; }, tool);
   await page.waitForSelector(`#${tool}:not([hidden])`);
@@ -690,6 +690,36 @@ test("light and dark: follows the system until the button is used", async () => 
   await page.reload();
   await page.waitForSelector("html[data-ready]");
   assert.equal(await theme(), "light", "remembered");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("QR code: text, a Wi-Fi network, saving, and one printed page per part", async () => {
+  const { ctx, page, errors } = await open("#qr", {}, (c) => c.addInitScript(() => { window.print = () => { (window as unknown as { __printed: string[] }).__printed = [...document.querySelectorAll("#print section h2")].map((h) => h.textContent!); }; }));
+  assert.equal(await page.isVisible("#qr-save"), false, "nothing to save yet");
+  await page.fill("#qr-in", "https://example.com/");
+  assert.match((await page.textContent("#qr-status"))!, /25 × 25/);
+  const [png] = await Promise.all([page.waitForEvent("download"), page.click("#qr-png")]);
+  assert.equal((await readFile((await png.path())!)).subarray(1, 4).toString(), "PNG");
+  const [svg] = await Promise.all([page.waitForEvent("download"), page.click("#qr-svg")]);
+  assert.match((await readFile((await svg.path())!)).toString(), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+  await page.fill("#qr-in", "a".repeat(3000));
+  assert.match((await page.textContent("#qr-status"))!, /too long/);
+  assert.equal(await page.getAttribute("#qr-in", "aria-invalid"), "true");
+  await page.selectOption("#qr-kind", "wifi");
+  assert.equal(await page.locator("#qr-out svg").count(), 0);
+  await page.fill("#qr-wifi-name", "Ev");
+  assert.equal(await page.locator("#qr-out svg").count(), 1);
+
+  await go(page, "split");
+  await page.fill("#split-in", "secret");
+  await page.click("#split-btn");
+  await page.click("#split-print");
+  assert.deepEqual(await page.evaluate(() => (window as unknown as { __printed: string[] }).__printed), [1, 2, 3, 4, 5].map((n) => `FrostKey: Part ${n} of 5`));
+  const part = (await page.locator("#split-out .part").first().textContent())!;
+  await page.locator("#split-out li").first().getByRole("button", { name: /^QR code/ }).click();
+  await page.waitForSelector("#qr:not([hidden])");
+  assert.equal((await page.inputValue("#qr-in")).toLowerCase(), part);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
