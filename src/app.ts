@@ -8,6 +8,7 @@ import { generatePassphrase, parseWordlist, MIN_WORDS_IN_LIST } from "./passphra
 import { encryptStream, openEncrypted, blobSource, fileFormat, MAX_STREAM_BYTES } from "./files.ts";
 import { encryptAge, openAge, isAge, ageLockedWith, AGE_EXTENSION, type AgeLock, type AgeSecret } from "./age.ts";
 import { keyFile, newAgeKey, parseIdentities, parseRecipients } from "./age-keys.ts";
+import { combineParts, splitSecret, MAX_SECRET } from "./shares.ts";
 import { inspectKeys, MAX_KEYS, type KeyResult } from "./keys.ts";
 import type { Outcome, SelfCheck } from "./selftest.ts";
 import { useArgon2, useScrypt, useCostGuard, describeKdf } from "./kdf.ts";
@@ -107,7 +108,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "hidden") return;
   idleTimer = setTimeout(() => {
     let cleared = false;
-    for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=password], #file-key, #jwt-key, #key-in, #pw-personal")) {
+    for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=password], #file-key, #jwt-key, #key-in, #split-in, #join-in, #pw-personal")) {
       if (el.value) { el.value = ""; el.dispatchEvent(new Event("input")); cleared = true; }
     }
     if (cleared) $("enc-status").textContent = t("pwCleared", { min: IDLE_MINUTES });
@@ -1031,6 +1032,124 @@ installBtn.addEventListener("click", async () => {
 });
 addEventListener("appinstalled", () => { installBtn.hidden = true; });
 
+// ---------- split a secret ----------
+const splitIn = $<HTMLTextAreaElement>("split-in");
+const splitFile = $<HTMLInputElement>("split-file");
+const splitTotal = $<HTMLSelectElement>("split-total");
+const splitNeeded = $<HTMLSelectElement>("split-needed");
+const joinIn = $<HTMLTextAreaElement>("join-in");
+const joinFile = $<HTMLInputElement>("join-file");
+const joinOut = $<HTMLTextAreaElement>("join-out");
+const MOST_PARTS = 10;
+let parts: { texts: string[]; needed: number } | null = null;
+
+function numbers(select: HTMLSelectElement, to: number, value: number): void {
+  select.replaceChildren(...Array.from({ length: to - 1 }, (_, i) => new Option(String(i + 2))));
+  select.value = String(Math.min(value, to));
+}
+numbers(splitTotal, MOST_PARTS, 5);
+numbers(splitNeeded, 5, 3);
+
+function setStatus(id: string, text: string, ok: boolean): void {
+  $(id).textContent = text;
+  $(id).className = `status ${ok ? "ok" : "err"}`;
+}
+/** What is saved for one part: the part itself in short lines, and how to use it for whoever finds it. */
+function partFile(text: string, n: number, total: number, needed: number): string {
+  const note = t("partNote", { n, total, needed, url: "https://shizukaprotect.github.io/frostkey/#split" });
+  return `${note.split("\n").map((line) => `# ${line}`).join("\n")}\n${text.replace(/(.{64})(?=.)/g, "$1\n")}\n`;
+}
+function renderParts(): void {
+  const { texts, needed } = parts ?? { texts: [], needed: 0 };
+  $("split-out").replaceChildren(...texts.map((text, i) => {
+    const name = t("partOf", { n: i + 1, total: texts.length });
+    const button = (label: string, press: (b: HTMLElement) => void): HTMLButtonElement => {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "ghost small", textContent: label });
+      b.setAttribute("aria-label", `${label}: ${name}`);
+      b.addEventListener("click", () => press(b));
+      return b;
+    };
+    const row = document.createElement("div");
+    row.className = "row";
+    row.append(
+      button(t("copy"), (b) => { void copy(text, b, true); }),
+      button(t("save"), () => download(new Blob([partFile(text, i + 1, texts.length, needed)], { type: "text/plain" }), `frostkey-part-${i + 1}-of-${texts.length}.txt`)),
+    );
+    const code = Object.assign(document.createElement("p"), { className: "mono part", textContent: text, translate: false });
+    const item = document.createElement("li");
+    item.append(Object.assign(document.createElement("h3"), { textContent: name }), code, row);
+    return item;
+  }));
+}
+function forgetParts(): void {
+  parts = null;
+  renderParts();
+  $("split-status").textContent = "";
+  fieldError("split-in", null);
+}
+function forgetJoined(): void {
+  joinOut.value = "";
+  $("join-result").hidden = true;
+  $("join-status").textContent = "";
+  fieldError("join-in", null);
+}
+splitIn.addEventListener("input", forgetParts);
+joinIn.addEventListener("input", forgetJoined);
+splitNeeded.addEventListener("change", forgetParts);
+splitTotal.addEventListener("change", () => {
+  numbers(splitNeeded, Number(splitTotal.value), Number(splitNeeded.value));
+  forgetParts();
+});
+/** Reads small text files; a file that is not text would come back damaged, so it is refused. */
+async function readTexts(input: HTMLInputElement, most: number, statusId: string): Promise<string[] | null> {
+  const files = [...input.files ?? []];
+  input.value = ""; // so that the same file can be picked again
+  try {
+    if (files.some((f) => f.size > most)) throw new Error("the secret is too long to split (limit 4096 bytes)");
+    return await Promise.all(files.map(async (f) => new TextDecoder("utf-8", { fatal: true }).decode(await f.arrayBuffer())));
+  } catch (e) {
+    setStatus(statusId, e instanceof TypeError ? t("notText") : errText(e), false);
+    return null;
+  }
+}
+splitFile.addEventListener("change", async () => {
+  forgetParts();
+  const texts = await readTexts(splitFile, MAX_SECRET, "split-status");
+  if (texts?.[0] !== undefined) splitIn.value = texts[0];
+});
+joinFile.addEventListener("change", async () => {
+  forgetJoined();
+  const texts = await readTexts(joinFile, 4 * MAX_SECRET, "join-status");
+  if (texts) joinIn.value = [joinIn.value.trim(), ...texts].filter(Boolean).join("\n");
+});
+$("split-btn").addEventListener("click", () => {
+  forgetParts();
+  try {
+    const needed = Number(splitNeeded.value);
+    parts = { texts: splitSecret(new TextEncoder().encode(splitIn.value), needed, Number(splitTotal.value)), needed };
+    renderParts();
+    setStatus("split-status", t("splitDone", { total: parts.texts.length, needed }), true);
+  } catch (e) {
+    setStatus("split-status", errText(e), false);
+    fieldError("split-in", "split-status");
+  }
+});
+$("join-btn").addEventListener("click", () => {
+  forgetJoined();
+  try {
+    const r = combineParts(joinIn.value);
+    if (!("secret" in r)) throw new Error(`parts missing: ${r.have} of ${r.needed}`);
+    joinOut.value = new TextDecoder().decode(r.secret);
+    $("join-result").hidden = false;
+    setStatus("join-status", t("joinDone"), true);
+  } catch (e) {
+    setStatus("join-status", errText(e), false);
+    fieldError("join-in", "join-status");
+  }
+});
+$("join-copy").addEventListener("click", (e) => copy(joinOut.value, e.currentTarget as HTMLElement, true));
+$("join-save").addEventListener("click", () => download(new Blob([joinOut.value], { type: "text/plain" }), "frostkey-secret.txt"));
+
 // ---------- language switch ----------
 // Re-render everything that was built from translated strings, without regenerating any values.
 const langButtons = document.querySelectorAll<HTMLButtonElement>(".lang button");
@@ -1045,15 +1164,16 @@ langButtons.forEach((b) => b.addEventListener("click", () => {
   pwnedOut.textContent = "";
   renderJwt();
   renderKeys();
+  renderParts();
   renderSelfTest();
   renderHashes(hashIn.value);
   showLock();
   if (picked) fileBtn.textContent = picked.encrypted ? t("decDownload") : t("encDownload");
   if (words.length) { renderSource(); renderChips(); renderPpStats(); }
-  ["enc-status", "file-status", "pp-custom-status"].forEach((id) => { $(id).textContent = ""; });
+  ["enc-status", "file-status", "split-status", "join-status", "pp-custom-status"].forEach((id) => { $(id).textContent = ""; });
   clearEncErrors();
   clearFileErrors();
   clearWordErrors();
-  fieldError("pw", null);
+  ["pw", "split-in", "join-in"].forEach((id) => fieldError(id, null));
 }));
 markLang();

@@ -18,6 +18,7 @@ import { decryptText, digest, encryptText, verifyJws, HASHES } from "./core.ts";
 import { deriveArgon2, deriveScrypt, type Kdf } from "./kdf.ts";
 import { bytesSource, encryptStream, openEncrypted } from "./files.ts";
 import { constantTimeEqual, encryptAge, openAge } from "./age.ts";
+import { times } from "./shares.ts";
 import { ageKeyPair, x25519 } from "./age-keys.ts";
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -237,6 +238,7 @@ const primitives: Omit<SelfCheck, "group">[] = [
   { name: "ES384", source: "RFC 6979 A.2.6", run: p384 },
   { name: "ES512", source: "RFC 7515 A.4", run: () => signature(`eyJhbGciOiJFUzUxMiJ9.UGF5bG9hZA.${ES512.sig}`, { kty: "EC", crv: "P-521", x: ES512.x, y: ES512.y }) },
   { name: "EdDSA (Ed25519)", source: "RFC 8037 A.4", run: ed25519 },
+  { name: "GF(2⁸)", source: "FIPS 197 §4.2", run: async () => same("product", Uint8Array.of(times(0x57, 0x83), times(0x57, 0x13)), "c1fe") },
   { name: "X25519", source: "RFC 7748 §6.1", run: async () => {
     const alice = hex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
     const bob = hex("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f");

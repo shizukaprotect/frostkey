@@ -602,7 +602,7 @@ test("keyboard: tabs follow the WAI-ARIA pattern", async () => {
   await ctx.close();
 });
 
-const TABS = ["strength", "generate", "passphrase", "hash", "encrypt", "jwt", "key", "selftest"] as const;
+const TABS = ["strength", "generate", "passphrase", "hash", "encrypt", "split", "jwt", "key", "selftest"] as const;
 const focused = (page: Page): Promise<string> => page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName || "");
 /** Keeps what the page copies in window.__copied; not every engine lets a test read the clipboard. */
 const fakeClipboard = (ctx: BrowserContext): Promise<unknown> => ctx.addInitScript(() => {
@@ -846,7 +846,7 @@ test("320 px wide (400% zoom): no sideways scrolling, and nothing to press is un
 test("accessibility: every field has a name and text meets WCAG AA contrast", async () => {
   for (const lang of ["en", "tr"] as const) {
     const { ctx, page, errors } = await open("", { locale: lang === "tr" ? "tr-TR" : "en-US" });
-    for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "jwt", "key", "selftest"]) {
+    for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "split", "jwt", "key", "selftest"]) {
       await page.click(`#tab-${tab}`);
       if (tab === "passphrase") await page.click("#pp-no").catch(() => {});
       if (tab === "key") await checkKeys(page, MIXED_JWKS);
@@ -905,6 +905,13 @@ test("passwords and keys are cleared after 5 minutes in the background", async (
   await page.fill("#jwt-key", "hmac secret");
   await page.click("#tab-key");
   await page.fill("#key-in", "pasted by mistake");
+  await page.click("#tab-split");
+  await page.fill("#split-in", "to be split");
+  await page.click("#split-btn");
+  const kept = (await page.locator("#split-out .part").allTextContents()).slice(0, 3).join("\n");
+  await page.fill("#join-in", kept);
+  await page.click("#join-btn");
+  assert.equal(await page.inputValue("#join-out"), "to be split");
   const hide = (state: "hidden" | "visible") => page.evaluate((st) => {
     Object.defineProperty(document, "visibilityState", { value: st, configurable: true });
     document.dispatchEvent(new Event("visibilitychange"));
@@ -915,7 +922,8 @@ test("passwords and keys are cleared after 5 minutes in the background", async (
   assert.equal(await page.inputValue("#enc-pw"), "secret one");
   await hide("hidden");
   await page.clock.runFor(5 * 60_000 + 1000);
-  for (const id of ["#enc-pw", "#file-pw", "#jwt-key", "#key-in"]) assert.equal(await page.inputValue(id), "", id);
+  assert.equal(await page.locator("#split-out li").count(), 0, "the parts are gone too");
+  for (const id of ["#enc-pw", "#file-pw", "#jwt-key", "#key-in", "#split-in", "#join-in", "#join-out"]) assert.equal(await page.inputValue(id), "", id);
   assert.match((await page.textContent("#enc-status"))!, /cleared after 5 minutes/);
   assert.deepEqual(errors, []);
   await ctx.close();
@@ -934,7 +942,7 @@ test("axe-core finds no WCAG A/AA violations", { skip: !axePath && "axe-core is 
       await route.fulfill({ response: res, body: (await res.text()).replace("; require-trusted-types-for 'script'; trusted-types frostkey", "") });
     }));
     await page.addScriptTag({ path: axePath! });
-    for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "jwt", "key", "selftest"]) {
+    for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "split", "jwt", "key", "selftest"]) {
       await page.click(`#tab-${tab}`);
       if (tab === "passphrase") await page.click("#pp-no").catch(() => {});
       if (tab === "key") await checkKeys(page, MIXED_JWKS);
@@ -1068,5 +1076,43 @@ test("refuses Wycheproof's forged tokens, keys and ciphertexts in this engine", 
   });
   assert.deepEqual(mistakes(all, got), []);
   assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("a key file is split into part files, and enough of them open it again", async () => {
+  const { ctx, page, errors, external } = await open("#split");
+  const key = "# created: 2026-12-28\n# public key: age1example\nAGE-SECRET-KEY-1EXAMPLE\n";
+  await page.setInputFiles("#split-file", { name: "key.txt", mimeType: "text/plain", buffer: Buffer.from(key) });
+  await page.waitForFunction(() => (document.getElementById("split-in") as HTMLTextAreaElement).value !== "");
+  await page.selectOption("#split-total", "4");
+  assert.equal(await page.locator("#split-needed option").count(), 3, "never more than there are parts");
+  await page.selectOption("#split-needed", "2");
+  await page.click("#split-btn");
+  assert.match((await page.textContent("#split-status"))!, /^4 parts made\. Any 2 of them/);
+  const files: { name: string; mimeType: string; buffer: Buffer }[] = [];
+  for (const i of [3, 1]) {
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#split-out li").nth(i).getByRole("button", { name: /^Save/ }).click()]);
+    assert.equal(dl.suggestedFilename(), `frostkey-part-${i + 1}-of-4.txt`);
+    files.push({ name: dl.suggestedFilename(), mimeType: "text/plain", buffer: await readFile((await dl.path())!) });
+  }
+  assert.ok(files[0]!.buffer.toString().split("\n").every((line) => line.startsWith("#") || line.length <= 64));
+
+  await page.setInputFiles("#join-file", files[0]!);
+  await page.waitForFunction(() => (document.getElementById("join-in") as HTMLTextAreaElement).value !== "");
+  await page.click("#join-btn");
+  assert.match((await page.textContent("#join-status"))!, /1 of 2/);
+  assert.equal(await page.isVisible("#join-result"), false);
+  await page.fill("#join-in", "");
+  await page.setInputFiles("#join-file", files);
+  await page.waitForFunction(() => (document.getElementById("join-in") as HTMLTextAreaElement).value !== "");
+  await page.click("#join-btn");
+  assert.equal(await page.inputValue("#join-out"), key);
+
+  await page.fill("#split-in", "changed");
+  assert.equal(await page.locator("#split-out li").count(), 0, "old parts must not stay next to a new secret");
+  await page.setInputFiles("#split-file", { name: "photo.jpg", mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff]) });
+  await page.waitForFunction(() => /not plain text/.test(document.getElementById("split-status")!.textContent!));
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
   await ctx.close();
 });

@@ -36,6 +36,7 @@
 | **Passphrase** | Memorable passphrases like `kar-elma-gemi-yıldız` | About 77 bits by default: 6 words from the [EFF Large Wordlist](https://www.eff.org/dice) (7,772 words) or 7 from the 2,113-word Turkish list, or **your own `.txt` word file**. Pick words yourself; they are not counted as random |
 | **Hash** | SHA-1 / 256 / 384 / 512 of text or a file | `crypto.subtle.digest` |
 | **Encrypt** | Password-based encryption of text **and files** up to 4 GB | AES-256-GCM, key from **Argon2id** (19 MiB, 2 passes), files in authenticated 1 MiB chunks. Or **age** files: a password (scrypt) or age key pairs (X25519), ChaCha20-Poly1305 |
+| **Split** | Splits a password or private key into 2-10 parts, of which as many as you choose open it again | A random one-time key shared with Shamir's scheme; the secret locked with it (ChaCha20-Poly1305) travels in every part, so altered or mixed-up parts are refused. Parts are plain text with a checksum |
 | **JWT** | Decodes a token, flags risks and **verifies the signature** | HS, RS, PS, ES and EdDSA via WebCrypto; keys as PEM, PKCS#1, JWK, JWKS (by `kid`) or certificate; optional `iss`/`aud` check; warns about weak keys; refuses `alg: none` and algorithm confusion |
 | **Key check** | Shows a public key's type, size and fingerprints, and known problems | PEM, PKCS#1, certificate, JWK or JWKS. Finds short RSA keys, bad exponents, ROCA, moduli that are easy to factor, and points off their curve or of tiny order. Passing means no known problem was found, not that the key is safe |
 | **Self-test** | Checks FrostKey's cryptography in the browser you use | Published answers (RFC and NIST) for each primitive, and damaged text, `.fkey` and `.age` data that must be refused |
@@ -100,6 +101,8 @@ After that it works without a connection.
 - **Quantum-safe age keys** (`age1pq1…`, age 1.3 or newer) add ML-KEM-768 to X25519, so a file recorded today stays closed
   if X25519 falls one day. The ML-KEM code is FrostKey's own (`src/mlkem.ts`) and nobody has audited it; it is checked
   against [Wycheproof](https://github.com/C2SP/wycheproof), the age specification and the age CLI. If it were wrong, X25519 would still protect the file.
+- **Split secrets** (`src/shares.ts`): fewer parts than needed say nothing about the one-time key, whatever computer tries. They do
+  show how long the secret is. The sharing code is FrostKey's own and unaudited; parts open only in FrostKey.
 - **JWT verification** refuses `alg: none`, checking an HS token against a public key (algorithm
   confusion), pasted private keys, tokens that are not strict base64url, Ed25519 keys of tiny order,
   and JWKs whose `use`, `alg` or `key_ops` does not fit. A valid signature comes with a warning if
@@ -181,6 +184,7 @@ src/files.ts            streaming file encryption (FKF2) and legacy FKF1
 src/age.ts              age v1 files
 src/age-keys.ts         age key pairs (X25519, X-Wing, Bech32)
 src/mlkem.ts            ML-KEM-768 for quantum-safe age keys
+src/shares.ts           splits a secret into parts
 src/kdf.ts              Argon2id / scrypt / PBKDF2 key derivation
 src/kdf-worker.ts       runs Argon2id and scrypt in a Web Worker
 src/passphrase.ts       passphrases and word-list parsing
