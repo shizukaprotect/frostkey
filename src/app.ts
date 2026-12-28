@@ -21,6 +21,7 @@ import { printSheets, renderQr, showQr } from "./qr-ui.ts";
 import { labelShow, renderOtp } from "./otp-ui.ts";
 import { renderSign } from "./sign-ui.ts";
 import { renderConvert } from "./convert-ui.ts";
+import { renderPhotos } from "./photo-ui.ts";
 import { renderRandom } from "./random-ui.ts";
 import { t, fmt, translateError, setLang, lang, numberLocale, type Lang } from "./i18n.ts";
 
@@ -1054,6 +1055,7 @@ langButtons.forEach((b) => b.addEventListener("click", () => {
   renderOtp();
   renderSign();
   renderConvert();
+  renderPhotos();
   labelShow();
   renderSelfTest();
   renderHashes(hashIn.value);
