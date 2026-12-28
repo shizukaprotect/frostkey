@@ -62,7 +62,7 @@ after(async () => {
 });
 
 /** Every tool; each is a section with its own address. */
-const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
+const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
 async function go(page: Page, tool: (typeof TOOLS)[number] | "home"): Promise<void> {
   await page.evaluate((id) => { location.hash = id; }, tool);
   await page.waitForSelector(`#${tool}:not([hidden])`);
@@ -810,6 +810,33 @@ test("convert: guesses, goes on with the result, and points to other tools", asy
   await page.fill("#conv-in", "eyJhbGciOiJub25lIn0.e30.");
   await page.click("#conv-tool");
   await page.waitForSelector("#jwt:not([hidden])");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("clean photos: says what was found, and saves a photo that still opens", async () => {
+  const { ctx, page, errors } = await open("#photo");
+  const plain = Buffer.from(await page.evaluate(async () => {
+    const c = Object.assign(document.createElement("canvas"), { width: 40, height: 20 });
+    c.getContext("2d")!.fillRect(0, 0, 20, 20);
+    return c.toDataURL("image/jpeg").split(",")[1]!;
+  }), "base64");
+  const comment = Buffer.from("secret");
+  const buffer = Buffer.concat([plain.subarray(0, 2), Buffer.from([0xff, 0xfe, 0, comment.length + 2]), comment, plain.subarray(2), Buffer.from("a video")]);
+  await page.setInputFiles("#photo-in", [{ name: "IMG_2026.jpg", mimeType: "image/jpeg", buffer }, { name: "a.heic", mimeType: "image/heic", buffer: Buffer.from("....ftypheic") }]);
+  await page.waitForFunction(() => document.querySelectorAll("#photo-out li").length === 2);
+  assert.equal(await page.textContent("#photo-status"), "1 of 2 cleaned");
+  assert.match((await page.textContent("#photo-out li:first-child"))!, /Removed: attached video or data, other data/);
+  assert.match((await page.textContent("#photo-out li:last-child"))!, /only JPEG/);
+  const [saved] = await Promise.all([page.waitForEvent("download"), page.click("#photo-out button")]);
+  assert.equal(saved.suggestedFilename(), "photo-1.jpg");
+  const clean = await readFile((await saved.path())!);
+  assert.ok(!clean.includes("secret") && !clean.includes("video"));
+  const size = await page.evaluate(async (bytes) => {
+    const b = await createImageBitmap(new Blob([Uint8Array.from(bytes)], { type: "image/jpeg" }));
+    return [b.width, b.height];
+  }, [...clean]);
+  assert.deepEqual(size, [40, 20]);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

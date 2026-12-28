@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.15.0] — 2026-12-28
+
+### Added
+- **Clean photos.** Removes place, date, device and attached data from JPEG, PNG, WebP and GIF, without a loss of quality.
+
 ## [1.14.0] — 2026-12-28
 
 ### Added
