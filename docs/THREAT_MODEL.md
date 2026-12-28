@@ -48,6 +48,7 @@ privately (see [SECURITY.md](../SECURITY.md)).
 | age v1 | `src/age.ts` | Header parsing (base64 strictness, stanza rules, MAC), payload chunking, empty last chunk |
 | age keys | `src/age-keys.ts` | Bech32 strictness, refusal of points of tiny order, wrapping of the file key; X25519 itself is Web Crypto's |
 | Quantum-safe age keys | `src/mlkem.ts`, `src/age-keys.ts` (`combine`, `hpke`) | FrostKey's own, unaudited ML-KEM-768: correctness, implicit rejection, no branches on secrets. Whatever is wrong there, X25519 still protects the file, because both secrets go into the key |
+| Split secrets | `src/shares.ts` | FrostKey's own GF(2⁸) and Shamir code: randomness of every coefficient, no tables or branches on secrets, refusal of altered or mixed parts. A holder of too few parts sees the length of the secret |
 | Key derivation | `src/kdf.ts`, `src/kdf-worker.ts` | Bounds, encoding, worker message handling |
 | Randomness | `src/core.ts` (`generatePassword`), `src/passphrase.ts` | Rejection sampling, no modulo bias |
 | JWT | `src/core.ts` (`verifyJwt`) | Algorithm confusion, strict base64url, which key is picked |

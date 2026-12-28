@@ -2,7 +2,12 @@
 
 ## [Unreleased]
 
+## [1.9.0] — 2026-12-28
+
 ### Added
+- **Split tab.** Splits a password or a private key into up to 10 parts to give to people you trust or keep in
+  different places; any number of them that you choose, such as 3 of 5, open it again. Parts that were altered,
+  mistyped or belong to another secret are refused.
 - **age key pairs.** `.age` files can be locked with public keys (`age1…`, one per line) instead of a
   password, and opened with the private key or its key file. *Create a key pair* saves the private key
   as a file that `age` and `rage` read too. SSH keys and age plugins are not supported.

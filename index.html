@@ -40,6 +40,7 @@
     <button role="tab" id="tab-passphrase" aria-controls="passphrase" tabindex="-1" aria-selected="false" data-tab="passphrase" data-i18n="tabPassphrase">Passphrase</button>
     <button role="tab" id="tab-hash" aria-controls="hash" tabindex="-1" aria-selected="false" data-tab="hash" data-i18n="tabHash">Hash</button>
     <button role="tab" id="tab-encrypt" aria-controls="encrypt" tabindex="-1" aria-selected="false" data-tab="encrypt" data-i18n="tabEncrypt">Encrypt</button>
+    <button role="tab" id="tab-split" aria-controls="split" tabindex="-1" aria-selected="false" data-tab="split" data-i18n="tabSplit">Split</button>
     <button role="tab" id="tab-jwt" aria-controls="jwt" tabindex="-1" aria-selected="false" data-tab="jwt">JWT</button>
     <button role="tab" id="tab-key" aria-controls="key" tabindex="-1" aria-selected="false" data-tab="key" data-i18n="tabKey">Key check</button>
     <button role="tab" id="tab-selftest" aria-controls="selftest" tabindex="-1" aria-selected="false" data-tab="selftest" data-i18n="tabSelftest">Self-test</button>
@@ -238,6 +239,36 @@ Frostkey</pre>
       </div>
     </section>
 
+    <section id="split" class="panel" role="tabpanel" aria-labelledby="tab-split" tabindex="0" hidden>
+      <h2 data-i18n="splitTitle">Split a key or password</h2>
+      <p class="hint" data-i18n="splitHint">Makes parts to give to people you trust or to keep in different places. You choose how many of them are needed to open the secret. Fewer parts than that do not open it, and losing one part does no harm if enough are left.</p>
+      <textarea id="split-in" aria-label="The secret: a password, or the text of a private key file" data-i18n-aria-label="splitSecret" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" translate="no" data-i18n-placeholder="splitSecret" placeholder="The secret: a password, or the text of a private key file"></textarea>
+      <label class="file"><span data-i18n="splitFile">…or open a key file</span> <input id="split-file" type="file"></label>
+      <div class="grid2">
+        <label class="field"><span data-i18n="splitTotal">Number of parts</span><select id="split-total"></select></label>
+        <label class="field"><span data-i18n="splitNeeded">Parts needed to open it</span><select id="split-needed"></select></label>
+      </div>
+      <button id="split-btn" data-i18n="splitBtn">Split</button>
+      <p id="split-status" class="status" role="status"></p>
+      <ol id="split-out" class="parts"></ol>
+      <p class="hint" data-i18n="splitCare">Anyone who collects enough parts can open the secret. Do not keep them all in one place, and try opening it below before you delete the original.</p>
+
+      <div class="sub">
+        <h3 data-i18n="joinTitle">Put parts together</h3>
+        <textarea id="join-in" aria-label="Paste the parts, in any order" data-i18n-aria-label="joinParts" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" translate="no" data-i18n-placeholder="joinParts" placeholder="Paste the parts, in any order"></textarea>
+        <label class="file"><span data-i18n="joinFiles">…or open the part files</span> <input id="join-file" type="file" multiple></label>
+        <button id="join-btn" data-i18n="joinBtn">Open the secret</button>
+        <p id="join-status" class="status" role="status"></p>
+        <div id="join-result" hidden>
+          <textarea id="join-out" aria-label="The secret" data-i18n-aria-label="joinSecret" translate="no" rows="4" readonly spellcheck="false"></textarea>
+          <div class="row">
+            <button id="join-copy" class="ghost" data-i18n="copy">Copy</button>
+            <button id="join-save" class="ghost" data-i18n="saveFile">Save as a file</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="jwt" class="panel" role="tabpanel" aria-labelledby="tab-jwt" tabindex="0" hidden>
       <h2 data-i18n="jwtTitle">JWT inspector</h2>
       <p class="hint" data-i18n="jwtHint">Decodes and audits a token. Until the signature is verified below, never trust what it shows.</p>
@@ -286,7 +317,7 @@ Frostkey</pre>
     <p id="announce" class="sr-only" role="status"></p>
   </main>
 
-  <footer><span id="version" translate="no">v1.8.1</span> · <a href="SHA256SUMS" data-i18n="checksums">checksums</a> · MIT · <a href="https://github.com/shizukaprotect/frostkey" data-i18n="source">source</a> · <span data-i18n="by">by</span> <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
+  <footer><span id="version" translate="no">v1.9.0</span> · <a href="SHA256SUMS" data-i18n="checksums">checksums</a> · MIT · <a href="https://github.com/shizukaprotect/frostkey" data-i18n="source">source</a> · <span data-i18n="by">by</span> <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
   <script type="module" src="dist/boot.js"></script>
   <noscript><p class="frame-notice">FrostKey needs JavaScript. / <span lang="tr">FrostKey JavaScript gerektirir.</span></p></noscript>
 </body>
