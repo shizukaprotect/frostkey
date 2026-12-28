@@ -62,7 +62,7 @@ after(async () => {
 });
 
 /** Every tool; each is a section with its own address. */
-const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "cert", "doc", "page", "leak", "link", "scan", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
+const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "cert", "doc", "vault", "page", "leak", "link", "scan", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
 async function go(page: Page, tool: (typeof TOOLS)[number] | "home"): Promise<void> {
   await page.evaluate((id) => { location.hash = id; }, tool);
   await page.waitForSelector(`#${tool}:not([hidden])`);
@@ -980,6 +980,41 @@ test("check a document: a macro file and a PDF", async () => {
   await page.waitForSelector("#link:not([hidden])");
   assert.match(await page.inputValue("#link-in"), /example\.com/);
   assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("open a vault: search, show, two-step code, lock", async () => {
+  const { ctx, page, errors, external } = await open("#vault");
+  const vaults = JSON.parse(await readFile(new URL("../fixtures/vaults.json", import.meta.url), "utf8")) as Record<string, string>;
+  const status = (text: RegExp): Promise<unknown> => page.waitForFunction((re) => new RegExp(re).test(document.getElementById("vault-status")!.textContent!), text.source, { timeout: 60_000 });
+  for (const name of ["v4", "v3"]) {
+    await page.setInputFiles("#vault-file", { name: "a.kdbx", mimeType: "application/octet-stream", buffer: Buffer.from(vaults[name]!, "base64") });
+    await page.fill("#vault-pw", "wrong one");
+    await page.click("#vault-btn");
+    await status(/wrong password/);
+    await page.fill("#vault-pw", ["çok", "gizli"].join(" "));
+    await page.press("#vault-pw", "Enter");
+    await page.waitForSelector("#vault-open:not([hidden])", { timeout: 60_000 });
+    assert.equal(await page.textContent("#vault-count"), "Entries: 5");
+    await page.fill("#vault-find", "IS post");
+    assert.equal(await page.textContent("#vault-count"), "Entries: 1");
+    assert.ok(!(await page.textContent("#vault"))!.includes("p2"), "a closed entry has no password in the page");
+    await page.click("#vault-out summary");
+    const line = page.locator("#vault-out tr", { hasText: "Password" });
+    assert.match((await line.textContent())!, /••••/);
+    await line.getByRole("button", { name: "Show" }).click();
+    assert.equal(await line.locator(".value").textContent(), "p2");
+    if (name === "v3") {
+      await page.locator("#vault-out").getByRole("button", { name: "Two-step code" }).click();
+      await page.waitForSelector("#otp-out:not([hidden])");
+      await go(page, "vault");
+    }
+    await page.click("#vault-lock");
+    assert.equal(await page.isVisible("#vault-open"), false);
+    assert.equal(await page.locator("#vault-out li").count(), 0);
+  }
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
   await ctx.close();
 });
 

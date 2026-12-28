@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.22.0] — 2026-12-28
+
+### Added
+- **Open a vault.** Reads KeePass vaults (.kdbx, versions 3 and 4) with password and key file: search, copy, two-step codes,
+  attached files. Nothing is changed or saved.
+
 ## [1.21.0] — 2026-12-28
 
 ### Added

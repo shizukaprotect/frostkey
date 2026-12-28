@@ -5,7 +5,7 @@
 // PBKDF2 stays available for the legacy formats. The choice and its parameters are written into
 // every payload header (9 bytes), so old data keeps decrypting when the defaults change.
 
-import { argon2id } from "@noble/hashes/argon2.js";
+import { argon2d, argon2id } from "@noble/hashes/argon2.js";
 import { scrypt } from "@noble/hashes/scrypt.js";
 
 export type Kdf =
@@ -21,10 +21,12 @@ export const LIMITS = {
   argon2id: { mMin: 8_192, mMax: 262_144, tMax: 10, pMax: 8 },
 } as const;
 
-export type Argon2Fn = (password: Uint8Array, salt: Uint8Array, params: { m: number; t: number; p: number }) => Promise<Uint8Array>;
+export type Argon2Fn = (password: Uint8Array, salt: Uint8Array, params: { m: number; t: number; p: number }, type?: "argon2d" | "argon2id") => Promise<Uint8Array>;
 
 // Runs on the calling thread by default; the app swaps in a Web Worker so the page stays responsive.
-let argon2Impl: Argon2Fn = async (password, salt, params) => argon2id(password, salt, { t: params.t, m: params.m, p: params.p, dkLen: 32 });
+export const argon2Sync = (password: Uint8Array, salt: Uint8Array, params: { m: number; t: number; p: number }, type = "argon2id"): Uint8Array =>
+  (type === "argon2d" ? argon2d : argon2id)(password, salt, { t: params.t, m: params.m, p: params.p, dkLen: 32, maxmem: 2 ** 31 });
+let argon2Impl: Argon2Fn = async (password, salt, params, type) => argon2Sync(password, salt, params, type);
 
 export function useArgon2(fn: Argon2Fn): void {
   argon2Impl = fn;
@@ -72,8 +74,8 @@ export async function deriveScrypt(password: string, salt: Uint8Array, logN: num
 }
 
 /** Argon2id through whatever implementation the app installed (see `useArgon2`), for the self-test. */
-export const deriveArgon2 = (password: Uint8Array, salt: Uint8Array, params: { m: number; t: number; p: number }): Promise<Uint8Array> =>
-  argon2Impl(password, salt, params);
+export const deriveArgon2 = (password: Uint8Array, salt: Uint8Array, params: { m: number; t: number; p: number }, type: "argon2d" | "argon2id" = "argon2id"): Promise<Uint8Array> =>
+  argon2Impl(password, salt, params, type);
 
 export function encodeKdf(kdf: Kdf): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(KDF_BYTES);
