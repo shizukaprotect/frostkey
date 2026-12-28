@@ -36,9 +36,10 @@ export function renderScan(): void {
   try { if (/^https?:\/\//i.test(text.trim())) link = new URL(text.trim()); } catch { /* no link after all */ }
   setStatus("scan-status", link ? t("scanLink", { host: link.hostname }) : t("scanRead"), true);
   $("scan-rows").replaceChildren(...(wifi ? [copyRow(t("scanWifiName"), wifi.name), ...(wifi.password ? [copyRow(t("scanWifiPassword"), wifi.password, true)] : [])] : []));
-  const tool = $("scan-tool");
-  tool.hidden = !(kind in TOOL_FIELDS);
-  tool.dataset["to"] = kind;
+  const tool = $("scan-tool"), to = link ? "link" : kind;
+  tool.hidden = !(to in TOOL_FIELDS);
+  tool.dataset["to"] = to;
+  tool.textContent = t(link ? "scanCheck" : "scanTool");
 }
 $("scan-tool").addEventListener("click", () => {
   const to = $("scan-tool").dataset["to"]!;
