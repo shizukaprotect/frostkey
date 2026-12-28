@@ -62,7 +62,7 @@ after(async () => {
 });
 
 /** Every tool; each is a section with its own address. */
-const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "scan", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
+const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "link", "scan", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
 async function go(page: Page, tool: (typeof TOOLS)[number] | "home"): Promise<void> {
   await page.evaluate((id) => { location.hash = id; }, tool);
   await page.waitForSelector(`#${tool}:not([hidden])`);
@@ -881,6 +881,20 @@ test("read a QR code: a picture, the camera, and on to the tool for it", async (
     assert.equal(await page.evaluate(() => (window as unknown as { cam: MediaStream }).cam.getTracks()[0]!.readyState), "ended", "the camera is off again");
   }
   assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("check a link: a message, with the warnings next to each link", async () => {
+  const { ctx, page, errors, external } = await open("#link");
+  await page.fill("#link-in", "Kargonuz bekliyor: https://paypal.com.odeme-onay.xyz/a?utm_source=sms ve www.example.com.");
+  assert.equal(await page.textContent("#link-status"), "Be careful: 1 of 2 suspicious");
+  assert.equal(await page.textContent("#link-out li:first-child .host b"), "odeme-onay.xyz");
+  assert.match((await page.textContent("#link-out > li:first-child"))!, /Shows the name paypal\.com.*https:\/\/paypal\.com\.odeme-onay\.xyz\/a/);
+  assert.match((await page.textContent("#link-out > li:last-child"))!, /Nothing stands out/);
+  await page.fill("#link-in", "<img src=x onerror=alert(1)>");
+  assert.equal(await page.textContent("#link-status"), "No link found.");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
   await ctx.close();
 });
 

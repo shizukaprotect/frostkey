@@ -114,7 +114,7 @@ export function copyRow(label: string, value: string, secret = false): HTMLTable
 }
 
 /** Where each tool takes text from another one. */
-export const TOOL_FIELDS: Record<string, string> = { jwt: "jwt-in", otp: "otp-in", key: "key-in", encrypt: "enc-in", split: "join-in", sign: "check-key" };
+export const TOOL_FIELDS: Record<string, string> = { jwt: "jwt-in", otp: "otp-in", key: "key-in", encrypt: "enc-in", split: "join-in", sign: "check-key", link: "link-in" };
 export function fillTool(tool: string, text: string): void {
   const field = $<HTMLInputElement | HTMLTextAreaElement>(TOOL_FIELDS[tool]!);
   field.value = text;

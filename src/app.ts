@@ -23,6 +23,7 @@ import { renderSign } from "./sign-ui.ts";
 import { renderConvert } from "./convert-ui.ts";
 import { renderPhotos } from "./photo-ui.ts";
 import { renderScan } from "./scan-ui.ts";
+import { renderLinks } from "./link-ui.ts";
 import { renderRandom } from "./random-ui.ts";
 import { t, fmt, translateError, setLang, lang, numberLocale, type Lang } from "./i18n.ts";
 
@@ -1056,6 +1057,7 @@ langButtons.forEach((b) => b.addEventListener("click", () => {
   renderOtp();
   renderSign();
   renderConvert();
+  renderLinks();
   renderScan();
   renderPhotos();
   labelShow();

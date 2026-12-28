@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.17.0] — 2026-12-28
+
+### Added
+- **Check a link**, or all links of a message: who owns the address, imitated names, look-alike letters, hidden characters,
+  links inside links, and a copy without tracking tags. Works offline.
+
 ## [1.16.0] — 2026-12-28
 
 ### Added
