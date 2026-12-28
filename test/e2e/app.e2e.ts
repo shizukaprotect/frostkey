@@ -31,6 +31,11 @@ before(async () => {
       res.end(String(process.hrtime.bigint()));
       return;
     }
+    if (req.url === "/__chat.html") {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end('<!doctype html><title>chat</title><textarea id="a"></textarea><input id="p" type="password"><div id="e" contenteditable>x</div><script>seen=[];addEventListener("paste",e=>seen.push(e.clipboardData.getData("text/plain")),true);addEventListener("input",e=>seen.push(e.target.value??e.target.textContent),true)</script>');
+      return;
+    }
     if (req.url === "/__share.html") {
       res.writeHead(200, { "content-type": "text/html" });
       res.end('<!doctype html><title>share</title><form action="share" method="post" enctype="multipart/form-data"><input name="title"><input name="text"><input type="file" name="files"><button>go</button></form>');
@@ -1124,6 +1129,41 @@ test("send to a device: two browsers, two codes, files both ways", async () => {
   await b.page.click("#send-stop");
   await a.page.waitForFunction(() => /closed/.test(document.getElementById("send-status")!.textContent!), null, { timeout: 60_000 });
   for (const { errors, external, ctx } of [a, b]) { assert.deepEqual(errors, []); assert.deepEqual(external, []); await ctx.close(); }
+});
+
+test("Paste Guard: the page sees nothing before the person has decided", { skip: ENGINE !== "chromium" && "extensions load only in Chromium here" }, async () => {
+  const path = join(ROOT, "_extension/unpacked"), own = process.env["CHROME_PATH"];
+  const ctx = await chromium.launchPersistentContext(await mkdtemp(join(tmpdir(), "guard-")), {
+    ...(own ? { executablePath: own } : { channel: "chromium" }), headless: true, locale: "en-US", permissions: ["clipboard-read", "clipboard-write"],
+    args: ["--no-sandbox", "--lang=en-US", `--disable-extensions-except=${path}`, `--load-extension=${path}`],
+  });
+  const page = await ctx.newPage();
+  await page.goto(`${base}__chat.html`);
+  const secret = `DB_PASSWORD="${["Kx7vQ2m", "Zt9LpR4", "wYb8N"].join("")}"`, seen = (): Promise<string[]> => page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+  const paste = async (id: string, text: string): Promise<void> => {
+    await page.evaluate((t) => navigator.clipboard.writeText(t), text);
+    await page.click(id);
+    await page.keyboard.press("Control+V");
+    await new Promise((ok) => setTimeout(ok, 400));
+  };
+  await paste("#a", "only words");
+  assert.equal(await page.inputValue("#a"), "only words");
+  await page.fill("#a", "");
+  await page.evaluate(() => { (window as unknown as { seen: string[] }).seen.length = 0; });
+  await paste("#a", secret);
+  assert.deepEqual(await seen(), [], "nothing yet");
+  await page.keyboard.press("Enter"); // the first button: without the findings
+  await page.waitForFunction(() => (document.getElementById("a") as HTMLTextAreaElement).value !== "");
+  assert.equal(await page.inputValue("#a"), 'DB_PASSWORD="[removed]"');
+  await paste("#a", secret);
+  await page.keyboard.press("Escape");
+  await paste("#e", secret);
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => /removed/.test(document.getElementById("e")!.textContent!));
+  assert.ok(!(await seen()).some((x) => x.includes("Kx7v")), "the page never had it");
+  await paste("#p", secret);
+  assert.equal(await page.inputValue("#p"), secret, "password fields are left alone");
+  await ctx.close();
 });
 
 test("random keys: every kind has the right form", async () => {

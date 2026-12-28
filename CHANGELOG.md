@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.26.0] — 2026-12-28
+
+### Added
+- **Paste Guard**, a browser extension: asks before a pasted password or key reaches a website or AI chat, and can black it out.
+  Uses the rules and classifier of HushHound, sends nothing. Download in *Find leaked keys*.
+
 ## [1.25.0] — 2026-12-28
 
 ### Added
