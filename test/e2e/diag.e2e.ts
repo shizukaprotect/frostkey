@@ -24,5 +24,6 @@ test("diag", async () => {
       out.push(`${mode} ${delay} A ${await A.evaluate("log.join()")} B ${await B.evaluate("log.join()")}`);
     } catch (e) { out.push(`${mode} ${delay} ERR ${(e as Error).message.slice(0, 300)}`); }
   }
+  await b.close(); s.closeAllConnections(); s.close();
   throw new Error(`expected\n${out.map((l) => `Error: ${l}`).join("\n")}`);
 });
