@@ -214,6 +214,20 @@ Frostkey</pre>
             <option value="age" data-i18n="fmtAge">age (.age): opens with the age and rage tools</option>
           </select>
         </label>
+        <label class="field" id="file-lock-field" hidden><span data-i18n="fileLock">Lock with</span>
+          <select id="file-lock">
+            <option value="password" data-i18n="lockPassword">A password</option>
+            <option value="keys" data-i18n="lockKeys">Public keys: only the owners of the private keys can open it</option>
+          </select>
+        </label>
+        <div id="file-keys" class="field" hidden>
+          <label id="file-key-label" for="file-key"></label>
+          <textarea id="file-key" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" translate="no"></textarea>
+          <div id="file-new-key-field">
+            <button id="file-new-key" type="button" class="ghost" data-i18n="newKey">Create a key pair</button>
+            <p class="hint" data-i18n="newKeyHint">Adds the public key above and saves the private key as a file. Without that file nobody can open what you encrypt, and anyone who has it can.</p>
+          </div>
+        </div>
         <div class="row">
           <input id="file-pw" aria-label="Password" data-i18n-aria-label="password" type="password" autocomplete="new-password" data-i18n-placeholder="password" placeholder="Password">
           <button id="file-btn" disabled data-i18n="encDownload">Encrypt &amp; download</button>

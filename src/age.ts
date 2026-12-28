@@ -1,8 +1,9 @@
-// age v1 (https://age-encryption.org/v1), passphrase recipients only, so files can be opened with the
-// age and rage command-line tools and vice versa.
+// age v1 (https://age-encryption.org/v1) with a passphrase or with age's own keys (age-keys.ts), so
+// files can be opened with the age and rage command-line tools and vice versa.
 //
 //   header   "age-encryption.org/v1\n"
 //            "-> scrypt <salt, base64> <log2 N>\n" <wrapped file key, base64>\n
+//            (or one "-> X25519" stanza for each public key)
 //            "--- " <HMAC-SHA256 of the header up to "---", base64>\n
 //   payload  nonce (16) | ChaCha20-Poly1305 chunks of 64 KiB plaintext
 //
@@ -18,6 +19,7 @@ import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { deriveScrypt, checkCost } from "./kdf.ts";
 import { concat } from "./bytes.ts";
+import { openFileKey, sealFileKey } from "./age-keys.ts";
 import type { ByteSource } from "./files.ts";
 
 const enc = new TextEncoder();
@@ -81,17 +83,36 @@ function wrap(text: string): string {
 
 export interface AgeOptions { logN?: number }
 
-/** Yields an age file: header, then the payload chunk by chunk. */
-export async function* encryptAge(src: ByteSource, password: string, opts: AgeOptions = {}): AsyncGenerator<Uint8Array<ArrayBuffer>> {
-  if (!password) throw new Error("password is required");
+/** What locks a file: a passphrase, or the public keys of everyone who may open it. */
+export type AgeLock = string | { recipients: Uint8Array[] };
+/** What opens a file: a passphrase, or private keys, one of which has to fit. */
+export type AgeSecret = string | { identities: Uint8Array[] };
+
+async function scryptStanza(fileKey: Uint8Array, password: string, opts: AgeOptions): Promise<string> {
   const logN = opts.logN ?? AGE_DEFAULT_LOG_N;
   if (!Number.isInteger(logN) || logN < 1 || logN > AGE_MAX_LOG_N) throw new RangeError("logN out of range");
-  const fileKey = rand(16);
   const salt = rand(16);
   const wrapKey = await deriveScrypt(password, scryptSalt(salt), logN);
   const body = chacha20poly1305(wrapKey, new Uint8Array(12)).encrypt(fileKey);
   wrapKey.fill(0);
-  const head = `${VERSION_LINE}-> scrypt ${b64(salt)} ${logN}\n${wrap(b64(body))}---`;
+  return `-> scrypt ${b64(salt)} ${logN}\n${wrap(b64(body))}`;
+}
+
+/** Yields an age file: header, then the payload chunk by chunk. */
+export async function* encryptAge(src: ByteSource, lock: AgeLock, opts: AgeOptions = {}): AsyncGenerator<Uint8Array<ArrayBuffer>> {
+  if (!lock) throw new Error("password is required");
+  if (typeof lock !== "string" && lock.recipients.length === 0) throw new Error("an age public key is required");
+  const fileKey = rand(16);
+  let stanzas = "";
+  if (typeof lock === "string") {
+    stanzas = await scryptStanza(fileKey, lock, opts);
+  } else {
+    for (const recipient of lock.recipients) {
+      const { share, body } = await sealFileKey(fileKey, recipient);
+      stanzas += `-> X25519 ${b64(share)}\n${wrap(b64(body))}`;
+    }
+  }
+  const head = `${VERSION_LINE}${stanzas}---`;
   const mac = hmac(sha256, headerKey(fileKey), enc.encode(head));
   yield enc.encode(`${head} ${b64(mac)}\n`);
 
@@ -121,7 +142,8 @@ export async function* encryptAge(src: ByteSource, password: string, opts: AgeOp
 
 export interface OpenedAge {
   size: number;
-  logN: number;
+  /** The scrypt work factor; null for a file locked with keys. */
+  logN: number | null;
   /** Plaintext in order; fully consume it before trusting the result: truncation is caught at the end. */
   chunks(): AsyncGenerator<Uint8Array<ArrayBuffer>>;
 }
@@ -169,14 +191,22 @@ function parseHeader(text: string): { stanzas: Stanza[]; macInput: string; mac: 
   }
 }
 
-/** Checks the passphrase and the header MAC; the payload is decrypted lazily by `chunks()`. */
-export async function openAge(src: ByteSource, password: string): Promise<OpenedAge> {
-  if (!password) throw new Error("password is required");
+type Header = ReturnType<typeof parseHeader>;
+
+async function readHeader(src: ByteSource): Promise<Header> {
   const raw = await src.read(0, Math.min(MAX_HEADER, src.size));
   if (!isAge(raw)) throw new Error("not an age file");
   const text = new TextDecoder("latin1").decode(raw);
   if (!text.includes("\n--- ")) throw new Error(src.size > MAX_HEADER ? "age header is malformed" : "file is truncated");
-  const { stanzas, macInput, mac, length } = parseHeader(text);
+  return parseHeader(text);
+}
+
+/** Whether a file asks for a passphrase or for a private key. */
+export async function ageLockedWith(src: ByteSource): Promise<"passphrase" | "keys"> {
+  return (await readHeader(src)).stanzas.some((s) => s.args[0] === "scrypt") ? "passphrase" : "keys";
+}
+
+async function fileKeyFromPassword(stanzas: Stanza[], password: string): Promise<{ fileKey: Uint8Array; logN: number }> {
   const scrypts = stanzas.filter((s) => s.args[0] === "scrypt");
   if (scrypts.length === 0) throw new Error("this age file is encrypted to a key, not a passphrase");
   if (stanzas.length !== 1) throw new Error("age header is malformed"); // scrypt must be the only stanza
@@ -189,16 +219,42 @@ export async function openAge(src: ByteSource, password: string): Promise<Opened
   await checkCost({ id: "scrypt", logN });
 
   const wrapKey = await deriveScrypt(password, scryptSalt(salt), logN);
-  let fileKey: Uint8Array;
   try {
-    fileKey = chacha20poly1305(wrapKey, new Uint8Array(12)).decrypt(scrypts[0]!.body);
+    return { fileKey: chacha20poly1305(wrapKey, new Uint8Array(12)).decrypt(scrypts[0]!.body), logN };
   } catch {
     throw new Error("wrong password or tampered file");
   } finally {
     wrapKey.fill(0);
   }
+}
+
+async function fileKeyFromKeys(stanzas: Stanza[], identities: Uint8Array[]): Promise<Uint8Array> {
+  if (stanzas.some((s) => s.args[0] === "scrypt")) throw new Error("this age file is encrypted with a password, not a key");
+  // stanzas of other kinds (SSH keys, plugins) are for somebody else
+  const mine = stanzas.filter((s) => s.args[0] === "X25519").map(({ args, body }) => {
+    const share = args.length === 2 ? unb64(args[1]!) : null;
+    if (share?.length !== 32 || body.length !== 32) throw new Error("age header is malformed");
+    return { share, body };
+  });
+  for (const { share, body } of mine) {
+    for (const identity of identities) {
+      const fileKey = await openFileKey(share, body, identity);
+      if (fileKey) return fileKey;
+    }
+  }
+  throw new Error("none of these keys opens this age file");
+}
+
+/** Checks the passphrase or key and the header MAC; the payload is decrypted lazily by `chunks()`. */
+export async function openAge(src: ByteSource, secret: AgeSecret): Promise<OpenedAge> {
+  if (!secret) throw new Error("password is required");
+  if (typeof secret !== "string" && secret.identities.length === 0) throw new Error("an age private key is required");
+  const { stanzas, macInput, mac, length } = await readHeader(src);
+  const { fileKey, logN } = typeof secret === "string"
+    ? await fileKeyFromPassword(stanzas, secret)
+    : { fileKey: await fileKeyFromKeys(stanzas, secret.identities), logN: null };
   const expected = hmac(sha256, headerKey(fileKey), enc.encode(macInput));
-  if (!constantTimeEqual(expected, mac)) throw new Error("wrong password or tampered file");
+  if (!constantTimeEqual(expected, mac)) throw new Error(typeof secret === "string" ? "wrong password or tampered file" : "file is truncated or tampered");
 
   const payloadStart = length + NONCE;
   const payloadLen = src.size - payloadStart;

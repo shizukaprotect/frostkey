@@ -6,7 +6,8 @@ import {
 } from "./core.ts";
 import { generatePassphrase, parseWordlist, MIN_WORDS_IN_LIST } from "./passphrase.ts";
 import { encryptStream, openEncrypted, blobSource, fileFormat, MAX_STREAM_BYTES } from "./files.ts";
-import { encryptAge, openAge, isAge, AGE_EXTENSION } from "./age.ts";
+import { encryptAge, openAge, isAge, ageLockedWith, AGE_EXTENSION, type AgeLock, type AgeSecret } from "./age.ts";
+import { keyFile, newAgeKey, parseIdentities, parseRecipients } from "./age-keys.ts";
 import { inspectKeys, MAX_KEYS, type KeyResult } from "./keys.ts";
 import type { Outcome, SelfCheck } from "./selftest.ts";
 import { useArgon2, useScrypt, useCostGuard, describeKdf } from "./kdf.ts";
@@ -106,7 +107,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "hidden") return;
   idleTimer = setTimeout(() => {
     let cleared = false;
-    for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=password], #jwt-key, #key-in, #pw-personal")) {
+    for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=password], #file-key, #jwt-key, #key-in, #pw-personal")) {
       if (el.value) { el.value = ""; el.dispatchEvent(new Event("input")); cleared = true; }
     }
     if (cleared) $("enc-status").textContent = t("pwCleared", { min: IDLE_MINUTES });
@@ -369,8 +370,29 @@ const fileIn = $<HTMLInputElement>("file-in");
 const filePw = $<HTMLInputElement>("file-pw");
 const fileBtn = $<HTMLButtonElement>("file-btn");
 const fileDrop = $("file-drop");
-let picked: { file: File; encrypted: false | "fkey" | "age" } | null = null;
+/** `keys`: an age file that opens with a private key instead of a password. */
+let picked: { file: File; encrypted: false | "fkey" | "age"; keys: boolean } | null = null;
 const fileFormatSel = $<HTMLSelectElement>("file-format");
+const fileLock = $<HTMLSelectElement>("file-lock");
+const fileKey = $<HTMLTextAreaElement>("file-key");
+
+/** Whether the picked file, or the next one to encrypt, uses keys instead of a password. */
+const usesKeys = (): boolean => picked?.encrypted ? picked.keys : fileFormatSel.value === "age" && fileLock.value === "keys";
+let keyFieldFor: "recipients" | "identity" = "recipients";
+function showLock(): void {
+  const encrypted = Boolean(picked?.encrypted);
+  $("file-lock-field").hidden = encrypted || fileFormatSel.value !== "age";
+  $("file-keys").hidden = !usesKeys();
+  filePw.hidden = usesKeys();
+  $("file-new-key-field").hidden = encrypted;
+  const wanted = encrypted ? "identity" : "recipients";
+  if (wanted !== keyFieldFor) fileKey.value = ""; // a private key must not end up among the public ones
+  keyFieldFor = wanted;
+  $("file-key-label").textContent = t(encrypted ? "ageIdentity" : "ageRecipients");
+  fileKey.placeholder = encrypted ? "AGE-SECRET-KEY-1…" : "age1…";
+}
+fileFormatSel.addEventListener("change", showLock);
+fileLock.addEventListener("change", showLock);
 
 function fileStatus(msg: string, ok: boolean): void {
   const s = $("file-status");
@@ -381,11 +403,27 @@ function humanSize(n: number): string {
   const f = (v: number): string => v.toLocaleString(numberLocale(), { maximumFractionDigits: 1 });
   return n < 1024 ? `${n} B` : n < 1048576 ? `${f(n / 1024)} KB` : n < 1073741824 ? `${f(n / 1048576)} MB` : `${f(n / 1073741824)} GB`;
 }
-const clearFileErrors = (): void => ["file-in", "file-pw"].forEach((id) => fieldError(id, null));
+const clearFileErrors = (): void => ["file-in", "file-pw", "file-key"].forEach((id) => fieldError(id, null));
 filePw.addEventListener("input", clearFileErrors);
+fileKey.addEventListener("input", clearFileErrors);
+showLock();
+$("file-new-key").addEventListener("click", async () => {
+  clearFileErrors();
+  try {
+    const pair = await newAgeKey();
+    const name = `age-key-${pair.recipient.slice(4, 12)}.txt`;
+    download(new Blob([keyFile(pair)], { type: "text/plain" }), name);
+    fileKey.value = `${fileKey.value.trim()}\n${pair.recipient}\n`.trimStart();
+    fileStatus(t("keySaved", { name }), true);
+  } catch (e) {
+    fileStatus(errText(e), false);
+  }
+});
 async function pickFile(file: File | undefined): Promise<void> {
   clearFileErrors();
   picked = null;
+  fileFormatSel.disabled = false;
+  showLock();
   fileBtn.disabled = true;
   if (!file) return;
   if (file.size > MAX_STREAM_BYTES + 1024 * 1024) {
@@ -393,7 +431,11 @@ async function pickFile(file: File | undefined): Promise<void> {
     return fileStatus(t("fileTooBig"), false);
   }
   const head = new Uint8Array(await file.slice(0, 32).arrayBuffer());
-  picked = { file, encrypted: fileFormat(head) ? "fkey" : isAge(head) ? "age" : false };
+  const encrypted = fileFormat(head) ? "fkey" : isAge(head) ? "age" : false;
+  // a damaged header is reported when the file is opened
+  const keys = encrypted === "age" && await ageLockedWith(blobSource(file)).catch(() => null) === "keys";
+  picked = { file, encrypted, keys };
+  showLock();
   fileFormatSel.disabled = picked.encrypted !== false; // the format of an encrypted file is detected
   $("file-label").textContent = `${file.name} · ${humanSize(file.size)}`;
   fileBtn.textContent = picked.encrypted ? t("decDownload") : t("encDownload");
@@ -534,11 +576,23 @@ function blobSink(): Sink {
 fileBtn.addEventListener("click", async () => {
   if (!picked || isBusy(fileBtn)) return;
   clearFileErrors();
-  if (!filePw.value) {
+  const { file, encrypted } = picked;
+  let lock: AgeLock = filePw.value, secret: AgeSecret = filePw.value;
+  if (usesKeys()) {
+    try {
+      // checked here, before a save dialog opens
+      const keys = encrypted ? parseIdentities(fileKey.value) : parseRecipients(fileKey.value);
+      if (keys.length === 0) throw new Error(encrypted ? "an age private key is required" : "an age public key is required");
+      if (encrypted) secret = { identities: keys };
+      else lock = { recipients: keys };
+    } catch (e) {
+      fieldError("file-key", "file-status");
+      return fileStatus(errText(e), false);
+    }
+  } else if (!filePw.value) {
     fieldError("file-pw", "file-status");
     return fileStatus(t("needPassword"), false);
   }
-  const { file, encrypted } = picked;
   // the save dialog must open while the click still counts as a user gesture, so before any KDF work
   const useAge = encrypted ? encrypted === "age" : fileFormatSel.value === "age";
   const suggested = encrypted
@@ -560,13 +614,13 @@ fileBtn.addEventListener("click", async () => {
     if (encrypted) {
       // age files carry no name, so the output is named after the input without ".age"
       const opened = useAge
-        ? { ...(await openAge(blobSource(file), filePw.value)), name: suggested }
+        ? { ...(await openAge(blobSource(file), secret)), name: suggested }
         : await openEncrypted(blobSource(file), filePw.value);
       for await (const chunk of opened.chunks()) { await sink.add(chunk); progress(sink.size, opened.size); }
       await sink.finish(opened.name);
       fileStatus(t("fileDecDone", { name: opened.name, size: humanSize(opened.size) }), true);
     } else {
-      const pieces = useAge ? encryptAge(blobSource(file), filePw.value) : encryptStream(blobSource(file), file.name, filePw.value);
+      const pieces = useAge ? encryptAge(blobSource(file), lock) : encryptStream(blobSource(file), file.name, filePw.value);
       for await (const piece of pieces) {
         await sink.add(piece);
         progress(sink.size, file.size);
@@ -581,6 +635,7 @@ fileBtn.addEventListener("click", async () => {
     fileStatus(sink.partial ? `${errText(e)} ${t("filePartial")}` : errText(e), false);
     const { message } = e as Error;
     if (/^wrong password/.test(message)) fieldError("file-pw", "file-status");
+    else if (/^(none of these keys|the age key)/.test(message)) fieldError("file-key", "file-status");
     else if (encrypted && /^(file|not an?|age|this age) |settings$/.test(message)) fieldError("file-in", "file-status");
   } finally {
     $("file-progress").textContent = "";
@@ -991,6 +1046,7 @@ langButtons.forEach((b) => b.addEventListener("click", () => {
   renderKeys();
   renderSelfTest();
   renderHashes(hashIn.value);
+  showLock();
   if (picked) fileBtn.textContent = picked.encrypted ? t("decDownload") : t("encDownload");
   if (words.length) { renderSource(); renderChips(); renderPpStats(); }
   ["enc-status", "file-status", "pp-custom-status"].forEach((id) => { $(id).textContent = ""; });

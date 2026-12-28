@@ -171,6 +171,54 @@ test("file encryption round trip restores name and bytes", async () => {
   await ctx.close();
 });
 
+test("a file is locked with an age key pair made on the page, and opened with its key file", async () => {
+  const { ctx, page, errors, external } = await open("#encrypt");
+  const status = (text: string): Promise<unknown> =>
+    page.waitForFunction((s) => document.getElementById("file-status")?.textContent?.includes(s), text, { timeout: 20_000 });
+  const original = join(tmp, "anahtarli.txt");
+  await writeFile(original, "yalnızca sana ❄\n");
+  await page.setInputFiles("#file-in", original);
+  assert.equal(await page.isVisible("#file-lock"), false, "only age files have keys");
+  await page.selectOption("#file-format", "age");
+  assert.equal(await page.isVisible("#file-pw"), true);
+  await page.selectOption("#file-lock", "keys");
+  assert.equal(await page.isVisible("#file-pw"), false);
+  await page.click("#file-btn");
+  await status("an age public key is required");
+  assert.equal(await page.getAttribute("#file-key", "aria-invalid"), "true");
+
+  const [saved] = await Promise.all([page.waitForEvent("download", { timeout: 20_000 }), page.click("#file-new-key")]);
+  assert.match(saved.suggestedFilename(), /^age-key-[a-z0-9]{8}\.txt$/);
+  const keyPath = join(tmp, "age-key.txt");
+  await saved.saveAs(keyPath);
+  const keyText = await readFile(keyPath, "utf8");
+  assert.match(keyText, /^AGE-SECRET-KEY-1[A-Z0-9]{58}$/m);
+  assert.match(await page.inputValue("#file-key"), /^age1[a-z0-9]{58}\n$/);
+  const [enc] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), page.click("#file-btn")]);
+  assert.equal(enc.suggestedFilename(), "anahtarli.txt.age");
+  const encPath = join(tmp, "anahtarli.txt.age");
+  await enc.saveAs(encPath);
+
+  await page.setInputFiles("#file-in", encPath);
+  await page.waitForFunction(() => document.getElementById("file-btn")?.textContent === "Decrypt & download");
+  assert.deepEqual([await page.isVisible("#file-key"), await page.isVisible("#file-pw"), await page.isVisible("#file-new-key")], [true, false, false]);
+  assert.equal(await page.inputValue("#file-key"), "", "public keys do not stay in the private key's field");
+  await page.fill("#file-key", keyText.match(/age1[a-z0-9]+/)![0]);
+  await page.click("#file-btn");
+  await status("that is a public key");
+  await page.fill("#file-key", keyText);
+  const [dec] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), page.click("#file-btn")]);
+  const outPath = join(tmp, "anahtarli-out.txt");
+  await dec.saveAs(outPath);
+  assert.equal(await readFile(outPath, "utf8"), "yalnızca sana ❄\n");
+
+  await page.setInputFiles("#file-in", original);
+  await page.waitForFunction(() => document.getElementById("file-btn")?.textContent === "Encrypt & download");
+  assert.equal(await page.inputValue("#file-key"), "", "a private key does not stay among the public ones");
+  assert.deepEqual([errors, external], [[], []]);
+  await ctx.close();
+});
+
 test("large file is processed in chunks with progress", async () => {
   const { ctx, page, errors } = await open("#encrypt");
   const big = join(tmp, "video.bin");

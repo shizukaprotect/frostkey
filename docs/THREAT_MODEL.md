@@ -46,6 +46,7 @@ privately (see [SECURITY.md](../SECURITY.md)).
 | Text format `FK2.` | `src/core.ts` (`encryptText`, `decryptText`) | Header as AAD, IV uniqueness, KDF parameter handling |
 | File format FKF2 | `src/files.ts` | Nonce construction, last-chunk flag, size and chunk-count checks, metadata chunk |
 | age v1 | `src/age.ts` | Header parsing (base64 strictness, stanza rules, MAC), payload chunking, empty last chunk |
+| age keys | `src/age-keys.ts` | Bech32 strictness, refusal of points of tiny order, wrapping of the file key; X25519 itself is Web Crypto's |
 | Key derivation | `src/kdf.ts`, `src/kdf-worker.ts` | Bounds, encoding, worker message handling |
 | Randomness | `src/core.ts` (`generatePassword`), `src/passphrase.ts` | Rejection sampling, no modulo bias |
 | JWT | `src/core.ts` (`verifyJwt`) | Algorithm confusion, strict base64url, which key is picked |
