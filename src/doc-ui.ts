@@ -6,6 +6,10 @@ import { $, copyRow, errText, fillTool, setStatus } from "./ui.ts";
 const pick = $<HTMLInputElement>("doc-file");
 let report: DocReport | null = null, run = 0;
 
+type Finding = DocReport["findings"][number];
+const sentence = (f: Finding): string => (f.detail ? t(`doc.${f.code}`) : t(`doc.${f.code}`).replace(/:$/, "."));
+/** A finding in one line. */
+export const findingText = (f: Finding): string => (f.detail ? `${sentence(f)} ${f.detail.slice(0, 100)}` : sentence(f));
 export function renderDoc(): void {
   const r = report;
   $("doc-status").textContent = "";
@@ -13,7 +17,7 @@ export function renderDoc(): void {
   $("doc-code").hidden = !r?.macros.length;
   $("doc-macros").textContent = r?.macros.map((m) => `' ${m.name}\n${m.code}`).join("\n\n").slice(0, 300_000) ?? "";
   $("doc-notes").replaceChildren(...[...r?.findings ?? []].sort((a, b) => Number(b.bad) - Number(a.bad)).map((f) => {
-    const item = Object.assign(document.createElement("li"), { className: f.bad ? "bad" : "", textContent: f.detail ? t(`doc.${f.code}`) : t(`doc.${f.code}`).replace(/:$/, ".") });
+    const item = Object.assign(document.createElement("li"), { className: f.bad ? "bad" : "", textContent: sentence(f) });
     if (f.detail) item.append(" ", Object.assign(document.createElement("code"), { textContent: f.detail, translate: false }));
     return item;
   }));

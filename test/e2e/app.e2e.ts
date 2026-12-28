@@ -31,6 +31,11 @@ before(async () => {
       res.end(String(process.hrtime.bigint()));
       return;
     }
+    if (req.url === "/__share.html") {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end('<!doctype html><title>share</title><form action="share" method="post" enctype="multipart/form-data"><input name="title"><input name="text"><input type="file" name="files"><button>go</button></form>');
+      return;
+    }
     if (req.url === "/__framed.html") {
       // an "attacker" page that frames FrostKey without letting it navigate the top window
       res.writeHead(200, { "content-type": "text/html" });
@@ -1013,6 +1018,60 @@ test("open a vault: search, show, two-step code, lock", async () => {
     assert.equal(await page.isVisible("#vault-open"), false);
     assert.equal(await page.locator("#vault-out li").count(), 0);
   }
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
+  await ctx.close();
+});
+
+test("drop it here: files and texts are recognised, and go on to their tool", async () => {
+  const { ctx, page, errors, external } = await open();
+  const fixture = async (file: string, key: string): Promise<Buffer> => Buffer.from((JSON.parse(await readFile(new URL(`../fixtures/${file}.json`, import.meta.url), "utf8")) as Record<string, string>)[key]!, "base64");
+  const give = (...files: [string, Buffer][]): Promise<void> => page.setInputFiles("#any-file", files.map(([name, buffer]) => ({ name, mimeType: "application/octet-stream", buffer })));
+  await give(["a.jpg", await fixture("photos", "jpg")], ["b.docx", await fixture("docs", "remote.docx")], ["c.kdbx", await fixture("vaults", "v4")], ["d.exe", Buffer.from("MZ\0\0")]);
+  await page.waitForFunction(() => document.querySelectorAll("#any-out > li").length === 4);
+  const text = (n: number): Promise<string | null> => page.locator("#any-out > li").nth(n).textContent();
+  assert.match((await text(0))!, /photo.*Contains: place, date, device/);
+  assert.match((await text(1))!, /document.*bad\.example\/a\.dotm/);
+  assert.match((await text(2))!, /password vault/);
+  assert.match((await text(3))!, /program/);
+  await page.locator("#any-out > li").nth(0).getByRole("button", { name: "Clean photos" }).click();
+  await page.waitForFunction(() => /Removed: place/.test(document.getElementById("photo-out")!.textContent!));
+  await go(page, "home");
+  await page.locator("#any-out > li").nth(2).getByRole("button", { name: "Open a vault" }).click();
+  assert.equal(await page.evaluate(() => (document.getElementById("vault-file") as HTMLInputElement).files![0]!.name), "c.kdbx");
+  await go(page, "home");
+  await page.fill("#any-in", "Kargo: https://paypa1.com/x");
+  await page.waitForFunction(() => /Imitates paypal/.test(document.getElementById("any-out")!.textContent!));
+  await page.fill("#any-in", "eyJhbGciOiJub25lIn0.e30.");
+  await page.getByRole("button", { name: "JWT", exact: true }).click();
+  assert.equal(await page.inputValue("#jwt-in"), "eyJhbGciOiJub25lIn0.e30.");
+  await go(page, "home");
+  await page.fill("#any-in", "");
+  await page.waitForFunction(() => !document.querySelector("#any-out > li"));
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
+  await ctx.close();
+});
+
+test("shared from another app: the service worker hands it to the page, once", async () => {
+  const { ctx, page, errors, external } = await open();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  // stands in for the share menu of Android, which sends the same form
+  const share = async (text: string, file?: { name: string; mimeType: string; buffer: Buffer }): Promise<void> => {
+    await page.goto(`${base}__share.html`);
+    await page.fill("[name=text]", text);
+    if (file) await page.setInputFiles("[name=files]", file);
+    await page.click("button");
+    await page.waitForSelector("html[data-ready]");
+  };
+  await share("", { name: "a.exe", mimeType: "application/octet-stream", buffer: Buffer.from("MZ\0\0") });
+  await page.waitForFunction(() => /a\.exe program/.test(document.getElementById("any-out")!.textContent!));
+  assert.equal(new URL(page.url()).hash, "", "a reload does not ask for it again");
+  await share("Bak: https://paypa1.com/a");
+  await page.waitForFunction(() => /Imitates paypal/.test(document.getElementById("any-out")!.textContent!));
+  await page.goto(`${base}#shared=${"0".repeat(32)}`);
+  await page.reload();
+  await page.waitForSelector("html[data-ready]");
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
   await ctx.close();

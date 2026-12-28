@@ -291,3 +291,9 @@ input[type=file]::file-selector-button:hover { background: var(--raised); }
 .vault details > :not(summary) { margin: 0 14px 12px; width: auto; }
 .vault .value { white-space: pre-wrap; overflow-wrap: anywhere; }
 #vault-name { margin: 0; }
+.any { display: grid; gap: 12px; margin: 24px 0 34px; padding: 18px; border: 1px dashed var(--seam); border-radius: var(--radius); background: var(--panel); }
+.any.over { border-color: var(--accent); background: var(--wash); }
+.any .status:empty, .any .parts:empty { display: none; }
+.any-name { margin: 0; overflow-wrap: anywhere; }
+.any-name span { color: var(--dim); font-size: 14px; }
+.notes .fine { color: var(--soft); }
