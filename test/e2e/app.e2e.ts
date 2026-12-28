@@ -67,7 +67,7 @@ after(async () => {
 });
 
 /** Every tool; each is a section with its own address. */
-const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "cert", "doc", "vault", "page", "leak", "link", "scan", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
+const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "cert", "doc", "vault", "send", "page", "leak", "link", "scan", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
 async function go(page: Page, tool: (typeof TOOLS)[number] | "home"): Promise<void> {
   await page.evaluate((id) => { location.hash = id; }, tool);
   await page.waitForSelector(`#${tool}:not([hidden])`);
@@ -1082,6 +1082,52 @@ test("shared from another app: the service worker hands it to the page, once", a
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
   await ctx.close();
+});
+
+test("send to a device: two browsers, two codes, files both ways", async () => {
+  const a = await open("#send"), b = await open("#send");
+  await a.page.click("#send-new");
+  await a.page.waitForSelector("#send-code:not([hidden])");
+  // each device reads the picture on the screen of the other
+  const codeOn = async (page: Page): Promise<string> => {
+    const { readQr } = await import("../../src/qr-read.ts");
+    const png = await page.locator("#send-qr svg").screenshot();
+    const { width, height, data } = await page.evaluate(async (b64) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: "image/png" }));
+      const c = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }), pen = c.getContext("2d")!;
+      pen.drawImage(image, 0, 0);
+      return { width: c.width, height: c.height, data: [...pen.getImageData(0, 0, c.width, c.height).data] };
+    }, png.toString("base64"));
+    return readQr({ width, height, data: Uint8Array.from(data) })!;
+  };
+  const link = await codeOn(a.page);
+  assert.ok(link.startsWith(`${base}#send=FKS1.`), link.slice(0, 60));
+  await b.page.goto(link);
+  await b.page.waitForSelector("#send-code:not([hidden])");
+  assert.equal(new URL(b.page.url()).hash, "#send", "the code does not stay in the address");
+  const answer = await codeOn(b.page);
+  await new Promise((ok) => setTimeout(ok, 15_000)); // people are not this fast
+  await a.page.fill("#send-in", "FKS1.nonsense-nonsense");
+  await a.page.waitForFunction(() => /not a code/.test(document.getElementById("send-status")!.textContent!));
+  if (ENGINE === "webkit") { // the test build of WebKit connects nothing, not even with the browser's own handshake
+    for (const { ctx } of [a, b]) await ctx.close();
+    return;
+  }
+  await a.page.fill("#send-in", answer);
+  for (const { page } of [a, b]) await page.waitForSelector("#send-live:not([hidden])", { timeout: 60_000 });
+
+  const big = Buffer.alloc(9_000_001, "frost");
+  await a.page.setInputFiles("#send-file", [{ name: "büyük.bin", mimeType: "application/octet-stream", buffer: big }, { name: "boş.txt", mimeType: "text/plain", buffer: Buffer.alloc(0) }]);
+  await b.page.waitForFunction(() => document.querySelectorAll("#send-list button").length === 2, null, { timeout: 60_000 });
+  const [saved] = await Promise.all([b.page.waitForEvent("download"), b.page.locator("#send-list li", { hasText: "büyük.bin" }).getByRole("button").click()]);
+  assert.equal(saved.suggestedFilename(), "büyük.bin");
+  assert.ok(big.equals(await readFile((await saved.path())!)));
+  await b.page.fill("#send-text", "selam ❄");
+  await b.page.click("#send-text-btn");
+  await a.page.waitForFunction(() => /selam ❄/.test(document.getElementById("send-list")!.textContent!));
+  await b.page.click("#send-stop");
+  await a.page.waitForFunction(() => /closed/.test(document.getElementById("send-status")!.textContent!), null, { timeout: 60_000 });
+  for (const { errors, external, ctx } of [a, b]) { assert.deepEqual(errors, []); assert.deepEqual(external, []); await ctx.close(); }
 });
 
 test("random keys: every kind has the right form", async () => {

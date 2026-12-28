@@ -7,7 +7,7 @@ import { findingText } from "./doc-ui.ts";
 import { t } from "./i18n.ts";
 import { inspectLink, linksIn } from "./link.ts";
 import { readQr } from "./qr-read.ts";
-import { pixelsOf } from "./scan-ui.ts";
+import { pixelsOf } from "./camera.ts";
 import { cleanImage } from "./strip.ts";
 import { $, announce, errText, fillTool, giveFile, TOOL_FIELDS } from "./ui.ts";
 

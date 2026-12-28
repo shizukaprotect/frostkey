@@ -30,6 +30,7 @@ import { renderCerts } from "./cert-ui.ts";
 import { renderDoc } from "./doc-ui.ts";
 import { renderVault } from "./vault-ui.ts";
 import { renderAny } from "./any-ui.ts";
+import { renderSend } from "./send-ui.ts";
 import { renderRandom } from "./random-ui.ts";
 import { t, fmt, translateError, setLang, lang, numberLocale, type Lang } from "./i18n.ts";
 
@@ -1063,6 +1064,7 @@ langButtons.forEach((b) => b.addEventListener("click", () => {
   renderOtp();
   renderSign();
   renderConvert();
+  renderSend();
   renderAny();
   renderVault();
   renderDoc();

@@ -13,7 +13,7 @@ const password = $<HTMLInputElement>("qr-wifi-pw");
 const hiddenNetwork = $<HTMLInputElement>("qr-wifi-hidden");
 let code: QrCode | null = null;
 
-function drawing(qr: QrCode, label: string): SVGSVGElement {
+export function drawing(qr: QrCode, label: string): SVGSVGElement {
   const svg = document.createElementNS(SVG, "svg"), size = qr.size + 2 * BORDER;
   svg.setAttribute("viewBox", `${-BORDER} ${-BORDER} ${size} ${size}`);
   svg.setAttribute("role", "img");

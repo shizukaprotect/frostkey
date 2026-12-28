@@ -48,6 +48,7 @@ Android, it is also in the share menu.
 | **Read a certificate** | Names, validity, issuer, key and fingerprints of a certificate or chain, with warnings | X.509 (RFC 5280), own parser; signatures checked along the chain with WebCrypto. Knows no list of trusted authorities and no revocation |
 | **Check a document** | Macros, scripts, remote templates, DDE, attached files, hidden sheets and text, tracked changes, author | Own readers for ZIP, the old Office container, VBA source, RTF and PDF. Nothing is opened or run. Not a virus scanner |
 | **Open a vault** | Reads KeePass and KeePassXC vaults (`.kdbx`): search, copy, two-step codes, attached files, and a report on reused, weak, similar and old passwords | Versions 3 and 4; AES or ChaCha20; Argon2d, Argon2id or AES-KDF; password and key file. Twofish is not supported. Never writes, locks itself after 5 minutes in the background |
+| **Send to a device** | Files and texts directly from one device to another in the same network | WebRTC without any server: each device reads the QR code of the other, which carries the fingerprint of its key, so nobody can get in between |
 | **Hash** | SHA-1 / 256 / 384 / 512 of text or a file | `crypto.subtle.digest` |
 | **Encrypt** | Password-based encryption of text **and files** up to 4 GB | AES-256-GCM, key from **Argon2id** (19 MiB, 2 passes), files in authenticated 1 MiB chunks. Or **age** files: a password (scrypt) or age key pairs (X25519), ChaCha20-Poly1305 |
 | **Sign files** | Signs files and checks signatures, makes key pairs | The format of [minisign](https://jedisct1.github.io/minisign/): Ed25519 (the browser's) over BLAKE2b-512. Private keys are files locked with a password (scrypt, 128 MiB) |
@@ -198,6 +199,7 @@ src/doc.ts              the document check (doc-ui.ts: the tool), ole.ts and zip
 src/audit.ts            the report on the passwords of a vault
 src/vault.ts            KeePass vaults (vault-ui.ts: the tool), streams.ts: ChaCha20 and Salsa20
 src/any.ts              the box on the start page (any-ui.ts)
+src/signal.ts           the handshake as a QR code (send-ui.ts: the tool), transfer.ts, camera.ts
 src/random.ts           UUIDs (random-ui.ts: the tool)
 src/core.ts             text encryption, generator, strength, JWT, breach check
 src/keys.ts             reads public keys and looks for known problems
