@@ -13,9 +13,11 @@ import { inspectKeys, MAX_KEYS, type KeyResult } from "./keys.ts";
 import type { Outcome, SelfCheck } from "./selftest.ts";
 import { useArgon2, useScrypt, useCostGuard, describeKdf } from "./kdf.ts";
 import { scriptURL } from "./trusted.ts";
-import { t, fmt, translateError, setLang, detectLang, lang, numberLocale, type Lang } from "./i18n.ts";
+import { $, announce, copy, copyRow, download, errText, fieldError, isBusy, setBusy, setStatus } from "./ui.ts";
+import { arrangeHome } from "./home.ts";
+import { renderRandom } from "./random-ui.ts";
+import { t, fmt, translateError, setLang, lang, numberLocale, type Lang } from "./i18n.ts";
 
-const errText = (e: unknown): string => translateError((e as Error).message);
 function crackText(entropy: number): string {
   const { value, unit } = crackTimeParts(entropy);
   if (unit === "instant" || unit === "centuries") return t(`unit.${unit}`);
@@ -23,45 +25,7 @@ function crackText(entropy: number): string {
 }
 const bits = (n: number): string => t("bits", { n: n.toLocaleString(numberLocale()) });
 
-/** Typed getElementById: fails loudly if the markup and the script drift apart. */
-function $<T extends HTMLElement = HTMLElement>(id: string): T {
-  const el = document.getElementById(id);
-  if (!el) throw new Error(`missing element #${id}`);
-  return el as T;
-}
 const li = (text: string): HTMLLIElement => Object.assign(document.createElement("li"), { textContent: text });
-
-// ---------- assistive technology ----------
-/**
- * Says something once through a hidden status line, for changes that are visible but have no status
- * line of their own. A newer message replaces a waiting one, so typing gives one message at the end.
- */
-let announceTimer: ReturnType<typeof setTimeout> | undefined;
-function announce(text: () => string, delay = 1000): void {
-  clearTimeout(announceTimer);
-  $("announce").textContent = ""; // the same message twice must still be a change
-  announceTimer = setTimeout(() => { $("announce").textContent = text(); }, delay);
-}
-/** Marks a field as the cause of the error in a status line, or removes the mark. */
-function fieldError(id: string, statusId: string | null): void {
-  const field = $(id);
-  if (statusId) {
-    field.setAttribute("aria-invalid", "true");
-    field.setAttribute("aria-describedby", statusId);
-  } else {
-    field.removeAttribute("aria-invalid");
-    field.removeAttribute("aria-describedby");
-  }
-}
-/** A button that is working. Not `disabled`: that would drop the keyboard focus back to the page. */
-function setBusy(button: HTMLElement, busy: boolean): void {
-  if (busy) button.setAttribute("aria-disabled", "true");
-  else button.removeAttribute("aria-disabled");
-}
-const isBusy = (button: HTMLElement): boolean => button.getAttribute("aria-disabled") === "true";
-
-// ---------- language ----------
-setLang(detectLang());
 
 // ---------- heavy key derivation ----------
 // A file or payload picks its own KDF settings; ask before running ones far above FrostKey's own.
@@ -114,83 +78,6 @@ document.addEventListener("visibilitychange", () => {
     if (cleared) $("enc-status").textContent = t("pwCleared", { min: IDLE_MINUTES });
   }, IDLE_MINUTES * 60_000);
 });
-
-// ---------- tabs ----------
-const tabs = document.querySelectorAll<HTMLButtonElement>(".tabs button");
-function show(name: string): void {
-  tabs.forEach((b) => {
-    const on = b.dataset["tab"] === name;
-    b.setAttribute("aria-selected", String(on));
-    b.tabIndex = on ? 0 : -1; // roving tabindex: Tab enters the tab list once, arrows move inside it
-    if (on) b.scrollIntoView({ block: "nearest", inline: "nearest" }); // the list scrolls on phones
-  });
-  document.querySelectorAll<HTMLElement>(".panel").forEach((p) => { p.hidden = p.id !== name; });
-  history.replaceState(null, "", `#${name}`);
-}
-tabs.forEach((b) => b.addEventListener("click", () => show(b.dataset["tab"] ?? "strength")));
-// WAI-ARIA tabs pattern, automatic activation: arrows, Home and End move between tabs
-document.querySelector(".tabs")?.addEventListener("keydown", (ev) => {
-  const e = ev as KeyboardEvent;
-  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return; // Alt+Left is the browser's Back
-  const list = [...tabs];
-  const i = list.indexOf(document.activeElement as HTMLButtonElement);
-  if (i < 0) return;
-  const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: list.length - 1 }[e.key];
-  if (next === undefined) return;
-  e.preventDefault();
-  const tab = list[(next + list.length) % list.length]!;
-  show(tab.dataset["tab"] ?? "strength");
-  tab.focus();
-});
-const initial = location.hash.slice(1);
-if (initial && document.querySelector(`.panel#${CSS.escape(initial)}`)) show(initial);
-
-// Secrets (generated passwords and passphrases) are wiped from the clipboard after a while, so
-// they do not linger there or in a clipboard history. The clipboard is only read back where the
-// browser already allows it without asking; otherwise it is cleared as long as FrostKey was the
-// last to copy. Browsers refuse clipboard writes from a page without focus, so a clear that comes
-// due in the background waits for the page to get focus back.
-const CLIP_CLEAR_S = 45;
-let clipSecret: string | null = null;
-let clipTimer: ReturnType<typeof setTimeout> | undefined;
-async function clearClipboard(): Promise<void> {
-  const secret = clipSecret;
-  if (!secret) return;
-  if (!document.hasFocus()) { window.addEventListener("focus", () => { void clearClipboard(); }, { once: true }); return; }
-  try {
-    const perm = await navigator.permissions?.query({ name: "clipboard-read" as PermissionName }).catch(() => null);
-    if (perm?.state === "granted" && (await navigator.clipboard.readText()) !== secret) { clipSecret = null; return; }
-    await navigator.clipboard.writeText("");
-    clipSecret = null;
-  } catch { /* clipboard blocked: nothing to clear we can reach */ }
-}
-
-/** What a copy button says for the moment, and the label it goes back to. */
-const copySaid = new WeakMap<HTMLElement, { said: string; label: string; timer: ReturnType<typeof setTimeout> }>();
-async function copy(text: string, button?: HTMLElement, secret = false): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    clearTimeout(clipTimer);
-    clipSecret = secret && text ? text : null;
-    if (clipSecret) clipTimer = setTimeout(() => { void clearClipboard(); }, CLIP_CLEAR_S * 1000);
-    const said = secret ? t("clipCleared", { s: CLIP_CLEAR_S }) : t("copied");
-    announce(() => said, 100);
-    if (button) {
-      const last = copySaid.get(button);
-      clearTimeout(last?.timer);
-      // pressed again before the label was back
-      const label = last && button.textContent === last.said ? last.label : button.textContent;
-      button.textContent = said;
-      const ownName = button.closest(".hashes") !== null;
-      if (!ownName) button.setAttribute("aria-label", label); // the status line says it; a new name would say it twice
-      const timer = setTimeout(() => {
-        if (button.textContent === said) button.textContent = label; // else the language changed meanwhile
-        if (!ownName) button.removeAttribute("aria-label");
-      }, secret ? 3000 : 1200);
-      copySaid.set(button, { said, label, timer });
-    }
-  } catch { /* clipboard blocked: the text is still selectable */ }
-}
 
 // ---------- strength ----------
 const COLORS = ["var(--red)", "var(--red)", "var(--amber)", "var(--teal)", "var(--ice)"] as const;
@@ -245,19 +132,6 @@ $("gen-copy").addEventListener("click", (e) => copy($("gen-out").textContent ?? 
 generate();
 
 // ---------- hash ----------
-/** A row of a table of hashes or fingerprints: a click on the value or its button copies it. */
-function copyRow(label: string, value: string): HTMLTableRowElement {
-  const row = document.createElement("tr");
-  const head = Object.assign(document.createElement("th"), { scope: "row", textContent: label });
-  const text = Object.assign(document.createElement("span"), { textContent: value, title: t("clickToCopy") });
-  const button = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: t("copy") });
-  button.setAttribute("aria-label", t("copyNamed", { name: label }));
-  for (const el of [text, button]) el.addEventListener("click", () => copy(value, button));
-  const cell = document.createElement("td");
-  cell.append(text, button);
-  row.append(head, cell);
-  return row;
-}
 let hashRun = 0;
 async function renderHashes(data: string | Uint8Array<ArrayBuffer>): Promise<void> {
   const run = ++hashRun;
@@ -470,14 +344,6 @@ class BlobBuilder {
   }
 }
 
-function download(blob: Blob, name: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = Object.assign(document.createElement("a"), { href: url, download: name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
 fileIn.addEventListener("change", () => pickFile(fileIn.files?.[0]));
 fileDrop.addEventListener("dragover", () => fileDrop.classList.add("over"));
 ["dragleave", "drop"].forEach((ev) => fileDrop.addEventListener(ev, () => fileDrop.classList.remove("over")));
@@ -814,7 +680,7 @@ let words: readonly string[] = [];
 const chosen: string[] = [];
 
 async function builtinList(lang: "en" | "tr"): Promise<readonly string[]> {
-  // loaded on first use so the other tabs do not pay for ~12 KB of words
+  // loaded on first use so the other tools do not pay for ~12 KB of words
   lists[lang] ??= lang === "tr" ? (await import("./wordlists/tr.ts")).default : (await import("./wordlists/en.ts")).default;
   return lists[lang]!;
 }
@@ -1050,10 +916,6 @@ function numbers(select: HTMLSelectElement, to: number, value: number): void {
 numbers(splitTotal, MOST_PARTS, 5);
 numbers(splitNeeded, 5, 3);
 
-function setStatus(id: string, text: string, ok: boolean): void {
-  $(id).textContent = text;
-  $(id).className = `status ${ok ? "ok" : "err"}`;
-}
 /** What is saved for one part: the part itself in short lines, and how to use it for whoever finds it. */
 function partFile(text: string, n: number, total: number, needed: number): string {
   const note = t("partNote", { n, total, needed, url: "https://shizukaprotect.github.io/frostkey/#split" });
@@ -1165,6 +1027,8 @@ langButtons.forEach((b) => b.addEventListener("click", () => {
   renderJwt();
   renderKeys();
   renderParts();
+  arrangeHome();
+  renderRandom();
   renderSelfTest();
   renderHashes(hashIn.value);
   showLock();

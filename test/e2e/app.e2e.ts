@@ -61,6 +61,12 @@ after(async () => {
   await new Promise((ok) => server?.close(ok));
 });
 
+/** Every tool; each is a section with its own address. */
+const TOOLS = ["strength", "generate", "passphrase", "encrypt", "split", "hash", "jwt", "key", "selftest", "random"] as const;
+async function go(page: Page, tool: (typeof TOOLS)[number] | "home"): Promise<void> {
+  await page.evaluate((id) => { location.hash = id; }, tool);
+  await page.waitForSelector(`#${tool}:not([hidden])`);
+}
 /** New context + page; fails the test on any page error or console error, and on any request leaving localhost. */
 async function open(
   path = "", opts: Parameters<Browser["newContext"]>[0] = {}, prepare?: (ctx: BrowserContext) => Promise<void>,
@@ -79,7 +85,7 @@ async function open(
 }
 
 test("loads without errors and makes no outside requests", async () => {
-  const { ctx, page, errors, external } = await open();
+  const { ctx, page, errors, external } = await open("#strength");
   await page.fill("#pw", "password");
   assert.equal(await page.textContent("#pw-label"), "very weak");
   assert.match((await page.textContent("#gen-out")) ?? "", /^.{20}$/);
@@ -89,7 +95,7 @@ test("loads without errors and makes no outside requests", async () => {
 });
 
 test("personal facts make the meter flag a password built from them", async () => {
-  const { ctx, page, errors } = await open();
+  const { ctx, page, errors } = await open("#strength");
   await page.fill("#pw", "Shizuka2003!");
   await page.waitForFunction(() => document.getElementById("pw-label")?.textContent === "weak");
   await page.fill("#pw-personal", "Shizuka, 2003, İstanbul");
@@ -522,18 +528,18 @@ test("passphrase: built-in list, picking words, and a .txt word file", async () 
 });
 
 test("Turkish interface: switch, translated output, remembered after reload", async () => {
-  const { ctx, page, errors } = await open();
+  const { ctx, page, errors } = await open("#strength");
   await page.click(".lang button[data-lang='tr']");
   assert.equal(await page.getAttribute("html", "lang"), "tr");
-  assert.equal(await page.textContent("[data-tab='strength']"), "Güç");
+  assert.equal(await page.textContent("#home [data-tool=strength] b"), "Güç");
   await page.fill("#pw", "password");
   assert.equal(await page.textContent("#pw-label"), "çok zayıf");
   assert.match((await page.textContent("#pw-notes")) ?? "", /en sık kullanılan/);
   await page.reload();
   await page.waitForSelector("html[data-ready]");
-  assert.equal(await page.textContent("[data-tab='passphrase']"), "Parola cümlesi");
+  assert.equal(await page.textContent("#home [data-tool=passphrase] b"), "Parola cümlesi");
   await page.click(".lang button[data-lang='en']");
-  assert.equal(await page.textContent("[data-tab='passphrase']"), "Passphrase");
+  assert.equal(await page.textContent("#home [data-tool=passphrase] b"), "Passphrase");
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -556,7 +562,7 @@ test("Trusted Types: plain strings are refused at HTML sinks, translations still
 
 test("Turkish is chosen automatically for Turkish browsers", async () => {
   const { ctx, page } = await open("", { locale: "tr-TR" });
-  assert.equal(await page.textContent("h2"), "Şifre gücü");
+  assert.match((await page.textContent(".lead"))!, /araç kutusu/);
   await ctx.close();
 });
 
@@ -575,7 +581,7 @@ test("key check and self-test results fit a phone screen in both languages", asy
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     await checkKeys(page, MIXED_JWKS);
     assert.ok((await overflow()) <= 0, `${locale}: key check is ${await overflow()}px too wide`);
-    await page.click("#tab-selftest");
+    await go(page, "selftest");
     await selfTest(page);
     assert.ok((await overflow()) <= 0, `${locale}: self-test is ${await overflow()}px too wide`);
     assert.deepEqual(errors, []);
@@ -583,26 +589,6 @@ test("key check and self-test results fit a phone screen in both languages", asy
   }
 });
 
-test("keyboard: tabs follow the WAI-ARIA pattern", async () => {
-  const { ctx, page, errors } = await open();
-  await page.focus("#tab-strength");
-  await page.keyboard.press("ArrowRight");
-  assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-generate");
-  assert.ok(await page.isVisible("#generate"));
-  assert.equal(await page.getAttribute("#tab-strength", "tabindex"), "-1");
-  await page.keyboard.press("End");
-  assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-selftest");
-  await page.keyboard.press("ArrowRight"); // wraps around
-  assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-strength");
-  await page.keyboard.press("ArrowLeft");
-  assert.equal(await page.getAttribute("#tab-selftest", "aria-selected"), "true");
-  await page.keyboard.press("Tab"); // leaves the tab list into the panel
-  assert.equal(await page.evaluate(() => document.activeElement?.id), "selftest");
-  assert.deepEqual(errors, []);
-  await ctx.close();
-});
-
-const TABS = ["strength", "generate", "passphrase", "hash", "encrypt", "split", "jwt", "key", "selftest"] as const;
 const focused = (page: Page): Promise<string> => page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName || "");
 /** Keeps what the page copies in window.__copied; not every engine lets a test read the clipboard. */
 const fakeClipboard = (ctx: BrowserContext): Promise<unknown> => ctx.addInitScript(() => {
@@ -619,19 +605,44 @@ const listen = (page: Page, id: string): Promise<void> => page.evaluate((i) => {
 }, id);
 const heard = (page: Page, id: string): Promise<string[]> => page.evaluate((i) => (window as unknown as Record<string, string[]>)[`__said-${i}`]!, id);
 
-test("keyboard: the tab list leaves browser shortcuts alone and shows the open tab on a phone", async () => {
-  const { ctx, page, errors } = await open("#selftest", { viewport: { width: 360, height: 780 } });
-  const box = (await page.locator("#tab-selftest").boundingBox())!;
-  assert.ok(box.x >= 0 && box.x + box.width <= 360, "the open tab is scrolled into view");
-  await page.focus("#tab-selftest");
-  // sent as an event: really pressing Alt+Left would leave the page
-  const taken = await page.evaluate(() => {
-    const e = new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true, cancelable: true });
-    document.activeElement!.dispatchEvent(e);
-    return e.defaultPrevented;
-  });
-  assert.equal(taken, false);
-  assert.equal(await page.getAttribute("#tab-selftest", "aria-selected"), "true");
+test("start page: search, stars and the Back button", async () => {
+  const { ctx, page, errors } = await open("", { locale: "tr-TR" });
+  const found = () => page.locator("#home [data-tool]:not([hidden])").evaluateAll((all) => all.map((c) => (c as HTMLElement).dataset["tool"]));
+  assert.deepEqual([...await found()].sort(), [...TOOLS].sort(), "every section has a card, and every card a section");
+  await page.fill("#tool-search", "SIFRE URET"); // typed without Turkish letters
+  assert.deepEqual(await found(), ["generate"]);
+  await page.press("#tool-search", "Enter");
+  await page.waitForSelector("#generate:not([hidden])");
+  assert.equal(await focused(page), "generate");
+  assert.equal(await page.title(), "Şifre üretici · FrostKey");
+  await page.goBack();
+  await page.waitForSelector("#home:not([hidden])");
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("href")), "#generate", "back where one came from");
+  await page.fill("#tool-search", "zzz");
+  assert.ok(await page.isVisible("#tools-none"));
+  await page.fill("#tool-search", "");
+  await page.click("[data-tool=split] .star");
+  assert.equal((await found())[0], "split");
+  await page.reload();
+  await page.waitForSelector("html[data-ready]");
+  assert.equal((await found())[0], "split", "stars are remembered");
+  await go(page, "jwt");
+  await page.keyboard.press("/");
+  assert.equal(await focused(page), "tool-search");
+  await page.goto(`${base}#no-such-tool`);
+  assert.ok(await page.isVisible("#home"));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("random keys: every kind has the right form", async () => {
+  const { ctx, page, errors } = await open("#random");
+  for (const [kind, form] of Object.entries({ uuid4: /^[0-9a-f-]{14}4[0-9a-f]{3}-[89ab][0-9a-f-]{16}$/, uuid7: /^[0-9a-f-]{14}7[0-9a-f]{3}-[89ab][0-9a-f-]{16}$/, "hex-256": /^[0-9a-f]{64}$/, "base64-512": /^[\w+/]{86}==$/, "base64url-256": /^[\w-]{43}$/ })) {
+    await page.selectOption("#random-kind", kind);
+    const values = await page.locator("#random-out td span").allTextContents();
+    assert.equal(new Set(values).size, 3);
+    for (const v of values) assert.match(v, form);
+  }
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -644,13 +655,13 @@ test("keyboard: hashes and fingerprints can be copied, and a second press keeps 
   await page.getByRole("button", { name: "Copy SHA-256" }).press("Enter");
   await page.waitForFunction(() => document.getElementById("announce")!.textContent === "Copied");
   assert.equal(await copied(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-  await page.click("#tab-key");
+  await go(page, "key");
   await checkKeys(page, JSON.stringify(P256_JWK));
   await page.getByRole("button", { name: "Copy Thumbprint (RFC 7638)" }).press("Enter");
   await page.waitForFunction(() => (window as unknown as { __copied: string[] }).__copied.length === 2);
   assert.equal(await copied(), await page.locator("#key-out .hashes td span").first().textContent());
 
-  await page.click("#tab-generate");
+  await go(page, "generate");
   await page.focus("#gen-copy");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => /^Copied/.test(document.getElementById("gen-copy")!.textContent!));
@@ -677,7 +688,7 @@ test("keyboard: the focus never falls back to the page", async () => {
   assert.equal(said.length, 2, said.join(" / ")); // running, result
   assert.match(said[0]!, /^Running/);
 
-  await page.click("#tab-passphrase");
+  await go(page, "passphrase");
   await press("#pp-yes");
   assert.equal(await focused(page), "pp-file-title");
   await press("#pp-file-back");
@@ -708,7 +719,7 @@ test("keyboard: the focus never falls back to the page", async () => {
 });
 
 test("keyboard: every control shows where the focus is", async () => {
-  for (const tab of TABS) {
+  for (const tab of ["home", ...TOOLS] as const) {
     const { ctx, page, errors } = await open(`#${tab}`); // no mouse click before, so the focus counts as visible
     if (tab === "passphrase") {
       await page.focus("#pp-no");
@@ -717,7 +728,7 @@ test("keyboard: every control shows where the focus is", async () => {
     }
     const missing = await page.evaluate((id) => {
       const out: string[] = [];
-      for (const el of document.querySelectorAll<HTMLElement>(`.tabs [aria-selected=true], #${id} :is(button, input, select, textarea, summary)`)) {
+      for (const el of document.querySelectorAll<HTMLElement>(`#bar a, #${id} :is(a, button, input, select, textarea, summary)`)) {
         if (!el.offsetParent || (el as HTMLButtonElement).disabled || (el.closest(".chips") && el.previousElementSibling)) continue;
         const border = getComputedStyle(el).borderColor;
         el.focus();
@@ -745,13 +756,13 @@ test("screen reader: an error belongs to its field until the field is edited", a
   assert.equal(await error("key-in"), null);
   assert.equal(await page.getAttribute("#key-in", "aria-describedby"), null);
 
-  await page.click("#tab-strength");
+  await go(page, "strength");
   await page.click("#pwned-btn");
   assert.match((await error("pw"))!, /Type a password/);
   await page.fill("#pw", "x");
   assert.equal(await error("pw"), null);
 
-  await page.click("#tab-encrypt");
+  await go(page, "encrypt");
   await page.click("#enc-btn");
   assert.match((await error("enc-pw"))!, /Enter a password/);
   await page.fill("#enc-pw", "demo123");
@@ -762,7 +773,7 @@ test("screen reader: an error belongs to its field until the field is edited", a
   assert.match((await error("enc-in"))!, /not a FrostKey payload/);
   assert.equal(await error("enc-pw"), null);
 
-  await page.click("#tab-jwt");
+  await go(page, "jwt");
   await page.fill("#jwt-in", "a.b");
   assert.match((await error("jwt-in"))!, /three dot-separated parts/);
   await page.waitForFunction(() => /three dot-separated/.test(document.getElementById("announce")!.textContent!));
@@ -792,7 +803,7 @@ test("screen reader: progress and typing do not flood the status lines", async (
   assert.ok((await heard(page, "file-progress")).some((s) => /%$/.test(s)), "the percentage is still shown");
   assert.equal(await focused(page), "file-btn");
 
-  await page.click("#tab-strength");
+  await go(page, "strength");
   await listen(page, "announce");
   await page.locator("#pw").pressSequentially("password");
   await page.waitForFunction(() => document.getElementById("announce")!.textContent, null, { timeout: 10_000 });
@@ -815,8 +826,8 @@ test("screen reader: words carry their own language, whatever the interface spea
 test("320 px wide (400% zoom): no sideways scrolling, and nothing to press is under 24 px", async () => {
   for (const locale of ["en-US", "tr-TR"]) {
     const { ctx, page, errors } = await open("", { viewport: { width: 320, height: 640 }, locale }, async (c) => { await fakeClipboard(c); });
-    for (const tab of TABS) {
-      await page.click(`#tab-${tab}`);
+    for (const tab of ["home", ...TOOLS] as const) {
+      await go(page, tab);
       if (tab === "generate") await page.click("#gen-copy"); // its label becomes a sentence
       if (tab === "passphrase") {
         await page.click("#pp-no");
@@ -828,7 +839,7 @@ test("320 px wide (400% zoom): no sideways scrolling, and nothing to press is un
       const problems = await page.evaluate((where) => {
         const width = document.documentElement.clientWidth, wide = document.documentElement.scrollWidth - width;
         // name what sticks out, or the message says nothing about where to look
-        const past = [...document.querySelectorAll<HTMLElement>("body *")].filter((el) => el.getBoundingClientRect().right > width && !el.closest(".tabs"));
+        const past = [...document.querySelectorAll<HTMLElement>("body *")].filter((el) => el.getBoundingClientRect().right > width);
         const out = wide > 0 ? [`${where}: ${wide}px too wide: ${past.map((el) => `${el.tagName.toLowerCase()}#${el.id}.${el.className} to ${el.getBoundingClientRect().right}`).join(", ")}`] : [];
         for (const el of document.querySelectorAll<HTMLElement>("button, select, summary, textarea, input:not([type=checkbox], [type=file]), .checks label, .drop, label.file")) {
           const r = el.getBoundingClientRect();
@@ -846,8 +857,8 @@ test("320 px wide (400% zoom): no sideways scrolling, and nothing to press is un
 test("accessibility: every field has a name and text meets WCAG AA contrast", async () => {
   for (const lang of ["en", "tr"] as const) {
     const { ctx, page, errors } = await open("", { locale: lang === "tr" ? "tr-TR" : "en-US" });
-    for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "split", "jwt", "key", "selftest"]) {
-      await page.click(`#tab-${tab}`);
+    for (const tab of ["home", ...TOOLS] as const) {
+      await go(page, tab);
       if (tab === "passphrase") await page.click("#pp-no").catch(() => {});
       if (tab === "key") await checkKeys(page, MIXED_JWKS);
       if (tab === "selftest") await selfTest(page);
@@ -901,11 +912,11 @@ test("passwords and keys are cleared after 5 minutes in the background", async (
   await page.clock.install();
   await page.fill("#enc-pw", "secret one");
   await page.fill("#file-pw", "secret two");
-  await page.click("#tab-jwt");
+  await go(page, "jwt");
   await page.fill("#jwt-key", "hmac secret");
-  await page.click("#tab-key");
+  await go(page, "key");
   await page.fill("#key-in", "pasted by mistake");
-  await page.click("#tab-split");
+  await go(page, "split");
   await page.fill("#split-in", "to be split");
   await page.click("#split-btn");
   const kept = (await page.locator("#split-out .part").allTextContents()).slice(0, 3).join("\n");
@@ -929,7 +940,7 @@ test("passwords and keys are cleared after 5 minutes in the background", async (
   await ctx.close();
 });
 
-// axe-core (devDependency) checks WCAG 2.2 A/AA rules on every tab, in both languages.
+// axe-core (devDependency) checks WCAG 2.2 A/AA rules on every tool, in both languages.
 let axePath: string | undefined;
 try { axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js"); } catch { /* not installed */ }
 test("axe-core finds no WCAG A/AA violations", { skip: !axePath && "axe-core is not installed" }, async () => {
@@ -942,8 +953,8 @@ test("axe-core finds no WCAG A/AA violations", { skip: !axePath && "axe-core is 
       await route.fulfill({ response: res, body: (await res.text()).replace("; require-trusted-types-for 'script'; trusted-types frostkey", "") });
     }));
     await page.addScriptTag({ path: axePath! });
-    for (const tab of ["strength", "generate", "passphrase", "hash", "encrypt", "split", "jwt", "key", "selftest"]) {
-      await page.click(`#tab-${tab}`);
+    for (const tab of ["home", ...TOOLS] as const) {
+      await go(page, tab);
       if (tab === "passphrase") await page.click("#pp-no").catch(() => {});
       if (tab === "key") await checkKeys(page, MIXED_JWKS);
       if (tab === "selftest") await selfTest(page);
@@ -1020,12 +1031,12 @@ test("works offline after the first visit", async () => {
   await ctx.setOffline(true);
   await page.reload();
   await page.waitForSelector("html[data-ready]");
-  await page.click("[data-tab='passphrase']");
+  await go(page, "passphrase");
   await page.click("#pp-no");
   await page.selectOption("#pp-lang", "tr");
   await page.waitForFunction(() => document.getElementById("pp-list")?.textContent === "2,113 words");
   // encryption offline needs the worker and the vendored Argon2 from the cache
-  await page.click("[data-tab='encrypt']");
+  await go(page, "encrypt");
   await page.fill("#enc-in", "çevrimdışı");
   await page.fill("#enc-pw", "pw");
   await page.click("#enc-btn");

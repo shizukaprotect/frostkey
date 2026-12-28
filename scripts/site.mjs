@@ -12,7 +12,7 @@ const root = new URL("..", import.meta.url).pathname;
 const site = join(root, "_site");
 await rm(site, { recursive: true, force: true });
 await mkdir(join(site, "src"), { recursive: true });
-for (const p of ["index.html", "sw.js", "manifest.webmanifest", "icons", "dist"]) await cp(join(root, p), join(site, p), { recursive: true });
+for (const p of ["index.html", "sw.js", "manifest.webmanifest", "icons", "fonts", "dist"]) await cp(join(root, p), join(site, p), { recursive: true });
 await cp(join(root, "src/style.css"), join(site, "src/style.css"));
 
 const commit = process.env["GITHUB_SHA"] ?? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();

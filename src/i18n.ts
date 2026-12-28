@@ -10,9 +10,40 @@ export type Lang = "en" | "tr";
 type Params = Record<string, string | number>;
 
 const STATIC_TR: Record<string, string> = {
-  tagline: "Tarayıcıda çalışan kripto araç seti · her şey cihazında çalışır",
+  lead: "Parolalar, şifreleme ve anahtarlar için bir araç kutusu. Her şey cihazında çalışır.",
+  pillLocal: "HİÇBİR ŞEY YÜKLENMEZ",
+  pillOffline: "İNTERNETSİZ ÇALIŞIR",
+  pillOpen: "AÇIK KAYNAK",
   install: "Uygulamayı yükle",
-  badgeTitle: "Güvenlik politikası (CSP) yalnızca tek bir adrese izin verir: isteğe bağlı sızıntı kontrolü",
+  allTools: "Bütün araçlar",
+  toolSearch: "Araç ara",
+  toolsNone: "Buna uyan bir araç yok.",
+  groupStarred: "Favoriler",
+  groupPasswords: "Parolalar",
+  groupProtect: "Şifrele ve paylaş",
+  groupCheck: "Denetle",
+  groupMake: "Üret",
+  aboutStrength: "Bir parola ne kadar dayanır?",
+  aboutGenerate: "Rastgele, güçlü parola",
+  aboutPassphrase: "Hatırlaması kolay, kelimelerden parola",
+  aboutEncrypt: "Metin ve dosyaları parola ya da anahtarla kilitle",
+  aboutSplit: "Bir anahtarı parçalara ayır, birkaçıyla geri aç",
+  aboutHash: "Metin ve dosyaların özetini çıkar",
+  aboutJwt: "Bir token'ın içine bak, imzasını doğrula",
+  aboutKey: "Açık anahtar sağlam mı?",
+  aboutSelftest: "Bu tarayıcıdaki şifrelemeyi sına",
+  aboutRandom: "UUID ve rastgele anahtarlar",
+  tabRandom: "Rastgele anahtar",
+  randomHint: "Tarayıcının güvenli rastgele üretecinden gelir. UUID yalnızca bir ad verir; gizli anahtar olarak kullanma. 7. sürüm UUID, üretildiği zamanı da gösterir.",
+  randomKind: "Tür",
+  randomCount: "Adet",
+  randomUuid4: "UUID 4. sürüm: tamamen rastgele",
+  randomUuid7: "UUID 7. sürüm: zamana göre sıralanır",
+  randomHex128: "128 bit, hex",
+  randomHex256: "256 bit, hex",
+  randomB64256: "256 bit, Base64",
+  randomB64512: "512 bit, Base64",
+  randomUrl256: "256 bit, Base64url",
   tabStrength: "Güç",
   tabGenerator: "Şifre üretici",
   tabPassphrase: "Parola cümlesi",
@@ -95,7 +126,6 @@ const STATIC_TR: Record<string, string> = {
   newKey: "Anahtar çifti oluştur",
   newKeyPq: "Kuantum bilgisayarlara dayanıklı (açmak için age 1.3 veya üstü gerekir; açık anahtar yaklaşık 2.000 karakterdir)",
   newKeyHint: "Açık anahtarı yukarıya ekler, özel anahtarı dosya olarak kaydeder. O dosya olmadan şifrelediklerini kimse açamaz; dosyayı ele geçiren herkes açabilir.",
-  toolsLabel: "Araçlar",
   ppWordsLabel: "Kelime listesi, her satıra bir kelime",
   splitTitle: "Anahtarı ya da parolayı parçala",
   splitHint: "Güvendiğin kişilere vermek ya da farklı yerlerde saklamak için parçalar üretir. Açmak için kaç parça gerektiğini sen seçersin. Daha azı açmaya yetmez; yeterince parça kaldıysa birinin kaybolması zarar vermez.",
@@ -134,6 +164,9 @@ const DYN = {
   en: {
     copied: "Copied",
     save: "Save",
+    star: "Favourite: {tool}",
+    toolsFound: "Tools found: {n}",
+    nth: "No. {n}",
     partOf: "Part {n} of {total}",
     partNote: "FrostKey part {n} of {total}. Any {needed} of the {total} parts together open the secret.\nKeep this part private and safe. To use it, open {url}\nand paste the parts under \"Put parts together\".",
     splitDone: "{total} parts made. Any {needed} of them open the secret. Save or copy each one now: they are not kept.",
@@ -265,6 +298,9 @@ const DYN = {
   tr: {
     copied: "Kopyalandı",
     save: "Kaydet",
+    star: "Favori: {tool}",
+    toolsFound: "Bulunan araç: {n}",
+    nth: "{n}.",
     partOf: "Parça {n} / {total}",
     partNote: "FrostKey parçası {n} / {total}. {total} parçadan herhangi {needed} tanesi birlikte gizli bilgiyi açar.\nBu parçayı gizli ve güvende tut. Kullanmak için {url}\nadresini aç ve parçaları \"Parçaları birleştir\" bölümüne yapıştır.",
     splitDone: "{total} parça hazır. Herhangi {needed} tanesi gizli bilgiyi açar. Her birini şimdi kaydet ya da kopyala, sayfada saklanmazlar.",
@@ -497,7 +533,10 @@ export function detectLang(): Lang {
 }
 
 export const lang = (): Lang => current;
+export const siteTitle = (): string => (current === "tr" ? "FrostKey: tarayıcıda çalışan kripto araç seti" : "FrostKey — client-side crypto toolkit");
 export const numberLocale = (): string => (current === "tr" ? "tr-TR" : "en-US");
+/** For comparing: "Şifre", "SIFRE", "ŞİFRE" and "sifre" become the same word. */
+export const fold = (text: string): string => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/ı/g, "i");
 export const fmt = (n: number): string => n.toLocaleString(numberLocale());
 
 export function t(key: MsgKey, params: Params = {}): string {
@@ -536,7 +575,7 @@ export function setLang(next: Lang): void {
   if (typeof document === "undefined") return; // unit tests
   try { localStorage.setItem(STORAGE_KEY, next); } catch { /* storage blocked */ }
   document.documentElement.lang = next;
-  document.title = next === "tr" ? "FrostKey: tarayıcıda çalışan kripto araç seti" : "FrostKey — client-side crypto toolkit";
+  document.title = siteTitle();
   applyStatic();
 }
 

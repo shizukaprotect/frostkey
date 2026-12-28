@@ -5,50 +5,69 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- Nothing leaves the page except the opt-in breach check (5 hex chars of a SHA-1) to api.pwnedpasswords.com. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.pwnedpasswords.com; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types frostkey">
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://api.pwnedpasswords.com; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types frostkey">
   <meta name="referrer" content="no-referrer">
   <title>FrostKey — client-side crypto toolkit</title>
   <meta name="description" content="Password strength, password generator, hashing, AES-256-GCM text encryption and JWT inspection. Runs entirely in your browser.">
   <link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
   <link rel="manifest" href="manifest.webmanifest">
-  <meta name="theme-color" content="#0c0e13">
+  <meta name="theme-color" content="#0c0d12">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="src/style.css">
 </head>
 <body>
-  <header class="top">
-    <div class="brand">
-      <img src="icons/favicon.svg" width="40" height="40" alt="">
-      <div>
-        <h1>FrostKey</h1>
-        <p data-i18n="tagline">Client-side crypto toolkit · everything runs on your device</p>
-      </div>
+  <svg hidden><symbol id="i-strength" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0M12 17l4-6"/></symbol><symbol id="i-generate" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.500 8.500h.01M15.500 8.500h.01M12 12h.01M8.500 15.500h.01M15.500 15.500h.01"/></symbol><symbol id="i-passphrase" viewBox="0 0 24 24"><path d="M4 7h7M4 12h16M4 17h11M15 7h5"/></symbol><symbol id="i-encrypt" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v2"/></symbol><symbol id="i-split" viewBox="0 0 24 24"><path d="M12 4v5M12 9l-6 6M12 9l6 6M12 9v6"/><circle cx="6" cy="17.500" r="2"/><circle cx="12" cy="17.500" r="2"/><circle cx="18" cy="17.500" r="2"/></symbol><symbol id="i-hash" viewBox="0 0 24 24"><path d="M9.500 4l-2 16M16.500 4l-2 16M5 9h15M4 15h15"/></symbol><symbol id="i-jwt" viewBox="0 0 24 24"><path d="M9 4c-3 0-1 7-5 8 4 1 2 8 5 8M15 4c3 0 1 7 5 8-4 1-2 8-5 8"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M13.500 9.500l2 2"/></symbol><symbol id="i-selftest" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5"/></symbol><symbol id="i-random" viewBox="0 0 24 24"><path d="M4 7h3c5 0 5 10 10 10h3M4 17h3c5 0 5-10 10-10h3M17.500 4.500L20 7l-2.500 2.500M17.500 14.500L20 17l-2.500 2.500"/></symbol></svg>
+  <a class="skip" href="#home" data-i18n="allTools">All tools</a>
+  <header class="top"><div class="wrap">
+    <a class="brand" href="#home" translate="no"><img src="icons/favicon.svg" width="30" height="30" alt="">FROST<span>KEY</span></a>
+    <button id="install-btn" class="ghost small" hidden data-i18n="install">Install app</button>
+    <a class="opt" href="https://github.com/shizukaprotect/frostkey">GitHub</a>
+    <div class="lang" role="group" aria-label="Language / Dil" translate="no">
+      <button type="button" data-lang="en" aria-pressed="true">EN</button>
+      <button type="button" data-lang="tr" aria-pressed="false">TR</button>
     </div>
-    <div class="top-actions">
-      <div class="lang" role="group" aria-label="Language / Dil" translate="no">
-        <button type="button" data-lang="en" aria-pressed="true">EN</button>
-        <button type="button" data-lang="tr" aria-pressed="false">TR</button>
-      </div>
-      <button id="install-btn" class="ghost small" hidden data-i18n="install">Install app</button>
-      <span class="badge" lang="en" translate="no" data-i18n-title="badgeTitle" title="The Content-Security-Policy allows a single host: the opt-in breach check">local-first · CSP-locked</span>
-    </div>
-  </header>
-
-  <nav class="tabs" role="tablist" aria-label="Tools" data-i18n-aria-label="toolsLabel">
-    <button role="tab" id="tab-strength" aria-controls="strength" tabindex="0" aria-selected="true" data-tab="strength" data-i18n="tabStrength">Strength</button>
-    <button role="tab" id="tab-generate" aria-controls="generate" tabindex="-1" aria-selected="false" data-tab="generate" data-i18n="tabGenerator">Generator</button>
-    <button role="tab" id="tab-passphrase" aria-controls="passphrase" tabindex="-1" aria-selected="false" data-tab="passphrase" data-i18n="tabPassphrase">Passphrase</button>
-    <button role="tab" id="tab-hash" aria-controls="hash" tabindex="-1" aria-selected="false" data-tab="hash" data-i18n="tabHash">Hash</button>
-    <button role="tab" id="tab-encrypt" aria-controls="encrypt" tabindex="-1" aria-selected="false" data-tab="encrypt" data-i18n="tabEncrypt">Encrypt</button>
-    <button role="tab" id="tab-split" aria-controls="split" tabindex="-1" aria-selected="false" data-tab="split" data-i18n="tabSplit">Split</button>
-    <button role="tab" id="tab-jwt" aria-controls="jwt" tabindex="-1" aria-selected="false" data-tab="jwt">JWT</button>
-    <button role="tab" id="tab-key" aria-controls="key" tabindex="-1" aria-selected="false" data-tab="key" data-i18n="tabKey">Key check</button>
-    <button role="tab" id="tab-selftest" aria-controls="selftest" tabindex="-1" aria-selected="false" data-tab="selftest" data-i18n="tabSelftest">Self-test</button>
-  </nav>
+  </div></header>
+  <nav id="bar" class="wrap" aria-label="FrostKey"><a id="to-home" href="#home" hidden><span aria-hidden="true">‹</span> <span data-i18n="allTools">All tools</span></a></nav>
 
   <main>
-    <section id="strength" class="panel" role="tabpanel" aria-labelledby="tab-strength" tabindex="0">
-      <h2 data-i18n="strengthTitle">Password strength</h2>
+    <section id="home" class="home" aria-labelledby="h-home" tabindex="-1">
+      <div class="hero">
+        <div>
+          <h1 id="h-home" translate="no">FROST<span>KEY</span></h1>
+          <p class="lead" data-i18n="lead">A toolbox for passwords, encryption and keys. Everything runs on your device.</p>
+          <ul class="pills">
+            <li data-i18n="pillLocal">NOTHING IS UPLOADED</li>
+            <li data-i18n="pillOffline">WORKS OFFLINE</li>
+            <li data-i18n="pillOpen">OPEN SOURCE</li>
+          </ul>
+          <input id="tool-search" type="search" autocomplete="off" spellcheck="false" aria-label="Search the tools" data-i18n-aria-label="toolSearch" placeholder="Search the tools" data-i18n-placeholder="toolSearch">
+        </div>
+        <img src="icons/logo.svg" width="380" height="380" alt="">
+      </div>
+      <p id="tools-none" class="hint" data-i18n="toolsNone" hidden>No tool matches that.</p>
+      <div class="group starred" hidden><h2 data-i18n="groupStarred">Favourites</h2><ul id="tools-starred" class="tools"></ul></div>
+      <div class="group"><h2 data-i18n="groupPasswords">Passwords</h2><ul class="tools">
+        <li data-tool="strength" data-words="password entropy crack breach pwned parola şifre güvenlik sızıntı"><a href="#strength"><svg aria-hidden="true"><use href="#i-strength"/></svg><b data-i18n="tabStrength">Strength</b><span data-i18n="aboutStrength">How long would a password hold out?</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="generate" data-words="password random create parola şifre üret oluştur rastgele"><a href="#generate"><svg aria-hidden="true"><use href="#i-generate"/></svg><b data-i18n="tabGenerator">Generator</b><span data-i18n="aboutGenerate">A random, strong password</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="passphrase" data-words="words diceware parola şifre kelime"><a href="#passphrase"><svg aria-hidden="true"><use href="#i-passphrase"/></svg><b data-i18n="tabPassphrase">Passphrase</b><span data-i18n="aboutPassphrase">A password made of words, easier to remember</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+      </ul></div>
+      <div class="group"><h2 data-i18n="groupProtect">Encrypt and share</h2><ul class="tools">
+        <li data-tool="encrypt" data-words="decrypt aes age file secret çöz dosya kilit gizli şifreli"><a href="#encrypt"><svg aria-hidden="true"><use href="#i-encrypt"/></svg><b data-i18n="tabEncrypt">Encrypt</b><span data-i18n="aboutEncrypt">Lock text and files with a password or keys</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="split" data-words="shamir secret sharing backup böl yedek parça paylaş"><a href="#split"><svg aria-hidden="true"><use href="#i-split"/></svg><b data-i18n="tabSplit">Split</b><span data-i18n="aboutSplit">Split a key into parts; some of them open it again</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+      </ul></div>
+      <div class="group"><h2 data-i18n="groupCheck">Check</h2><ul class="tools">
+        <li data-tool="hash" data-words="sha checksum digest md5 özet sağlama"><a href="#hash"><svg aria-hidden="true"><use href="#i-hash"/></svg><b data-i18n="tabHash">Hash</b><span data-i18n="aboutHash">Fingerprint of a text or file</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="jwt" data-words="token json web signature jws imza belirteç"><a href="#jwt"><svg aria-hidden="true"><use href="#i-jwt"/></svg><b translate="no">JWT</b><span data-i18n="aboutJwt">Look inside a token and verify its signature</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="key" data-words="rsa ecdsa certificate jwk pem sertifika"><a href="#key"><svg aria-hidden="true"><use href="#i-key"/></svg><b data-i18n="tabKey">Key check</b><span data-i18n="aboutKey">Is a public key sound?</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="selftest" data-words="test verify sınama deneme"><a href="#selftest"><svg aria-hidden="true"><use href="#i-selftest"/></svg><b data-i18n="tabSelftest">Self-test</b><span data-i18n="aboutSelftest">Test the cryptography in this browser</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+      </ul></div>
+      <div class="group"><h2 data-i18n="groupMake">Create</h2><ul class="tools">
+        <li data-tool="random" data-words="uuid guid token secret bytes api rastgele anahtar kimlik"><a href="#random"><svg aria-hidden="true"><use href="#i-random"/></svg><b data-i18n="tabRandom">Random keys</b><span data-i18n="aboutRandom">UUIDs and random keys</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+      </ul></div>
+    </section>
+
+    <section id="strength" class="panel" aria-labelledby="h-strength" tabindex="-1" hidden>
+      <h2 id="h-strength" data-i18n="strengthTitle">Password strength</h2>
       <p class="hint" data-i18n="strengthHint">Estimates how long an offline attacker needs at 10 billion guesses per second, knowing what cracking tools try first: common passwords, words, names, years and keyboard patterns.</p>
       <div class="row">
         <input id="pw" aria-label="Type a password" data-i18n-aria-label="pwPlaceholder" type="password" autocomplete="off" spellcheck="false" data-i18n-placeholder="pwPlaceholder" placeholder="Type a password">
@@ -72,8 +91,8 @@
       </div>
     </section>
 
-    <section id="generate" class="panel" role="tabpanel" aria-labelledby="tab-generate" tabindex="0" hidden>
-      <h2 data-i18n="genTitle">Password generator</h2>
+    <section id="generate" class="panel" aria-labelledby="h-generate" tabindex="-1" hidden>
+      <h2 id="h-generate" data-i18n="genTitle">Password generator</h2>
       <p class="hint" data-i18n-html="genHint">Uses <code>crypto.getRandomValues</code> with rejection sampling, so every character is equally likely.</p>
       <div class="row">
         <output id="gen-out" class="mono big" translate="no">–</output>
@@ -91,8 +110,8 @@
       <button id="gen-btn" data-i18n="generate">Generate</button>
     </section>
 
-    <section id="passphrase" class="panel" role="tabpanel" aria-labelledby="tab-passphrase" tabindex="0" hidden>
-      <h2 data-i18n="ppTitle">Passphrase generator</h2>
+    <section id="passphrase" class="panel" aria-labelledby="h-passphrase" tabindex="-1" hidden>
+      <h2 id="h-passphrase" data-i18n="ppTitle">Passphrase generator</h2>
       <p class="hint" data-i18n="ppHint">Random words are easier to remember than random characters. Each random word adds log₂(list size) bits, and FrostKey starts with enough words for about 77 bits: 6 from the 7,772-word EFF list, or 7 from the 2,113-word Turkish list. The English list is the EFF Large Wordlist (CC BY 3.0 US).</p>
 
       <div id="pp-start" class="ask">
@@ -182,16 +201,16 @@ Frostkey</pre>
       </div>
     </section>
 
-    <section id="hash" class="panel" role="tabpanel" aria-labelledby="tab-hash" tabindex="0" hidden>
-      <h2 data-i18n="hashTitle">Hash</h2>
+    <section id="hash" class="panel" aria-labelledby="h-hash" tabindex="-1" hidden>
+      <h2 id="h-hash" data-i18n="hashTitle">Hash</h2>
       <p class="hint" data-i18n="hashHint">SHA-1 is shown for checksums only; it is broken for security use.</p>
       <textarea id="hash-in" aria-label="Text to hash" data-i18n-aria-label="hashPlaceholder" rows="4" spellcheck="false" data-i18n-placeholder="hashPlaceholder" placeholder="Text to hash"></textarea>
       <label class="file"><span data-i18n="hashFile">…or drop / pick a file</span> <input id="hash-file" type="file"></label>
       <table class="hashes" translate="no"><tbody id="hash-out"></tbody></table>
     </section>
 
-    <section id="encrypt" class="panel" role="tabpanel" aria-labelledby="tab-encrypt" tabindex="0" hidden>
-      <h2 data-i18n="encTitle">Encrypt text</h2>
+    <section id="encrypt" class="panel" aria-labelledby="h-encrypt" tabindex="-1" hidden>
+      <h2 id="h-encrypt" data-i18n="encTitle">Encrypt text</h2>
       <p class="hint" data-i18n="encHint">AES-256-GCM with a key from Argon2id (19 MiB of memory, 2 passes), a random salt and IV each time. Tampering is detected. Older FK1 payloads still decrypt.</p>
       <textarea id="enc-in" aria-label="Plain text, or an FK2.… payload to decrypt" data-i18n-aria-label="encPlaceholder" translate="no" rows="5" spellcheck="false" data-i18n-placeholder="encPlaceholder" placeholder="Plain text, or an FK2.… payload to decrypt"></textarea>
       <div class="row">
@@ -239,8 +258,8 @@ Frostkey</pre>
       </div>
     </section>
 
-    <section id="split" class="panel" role="tabpanel" aria-labelledby="tab-split" tabindex="0" hidden>
-      <h2 data-i18n="splitTitle">Split a key or password</h2>
+    <section id="split" class="panel" aria-labelledby="h-split" tabindex="-1" hidden>
+      <h2 id="h-split" data-i18n="splitTitle">Split a key or password</h2>
       <p class="hint" data-i18n="splitHint">Makes parts to give to people you trust or to keep in different places. You choose how many of them are needed to open the secret. Fewer parts than that do not open it, and losing one part does no harm if enough are left.</p>
       <textarea id="split-in" aria-label="The secret: a password, or the text of a private key file" data-i18n-aria-label="splitSecret" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" translate="no" data-i18n-placeholder="splitSecret" placeholder="The secret: a password, or the text of a private key file"></textarea>
       <label class="file"><span data-i18n="splitFile">…or open a key file</span> <input id="split-file" type="file"></label>
@@ -269,8 +288,8 @@ Frostkey</pre>
       </div>
     </section>
 
-    <section id="jwt" class="panel" role="tabpanel" aria-labelledby="tab-jwt" tabindex="0" hidden>
-      <h2 data-i18n="jwtTitle">JWT inspector</h2>
+    <section id="jwt" class="panel" aria-labelledby="h-jwt" tabindex="-1" hidden>
+      <h2 id="h-jwt" data-i18n="jwtTitle">JWT inspector</h2>
       <p class="hint" data-i18n="jwtHint">Decodes and audits a token. Until the signature is verified below, never trust what it shows.</p>
       <textarea id="jwt-in" rows="4" spellcheck="false" placeholder="eyJhbGciOi…" aria-label="JWT" data-i18n-aria-label="jwtLabel"></textarea>
       <ul id="jwt-warn" class="notes warn"></ul>
@@ -291,8 +310,8 @@ Frostkey</pre>
       </div>
     </section>
 
-    <section id="key" class="panel" role="tabpanel" aria-labelledby="tab-key" tabindex="0" hidden>
-      <h2 data-i18n="keyTitle">Public key check</h2>
+    <section id="key" class="panel" aria-labelledby="h-key" tabindex="-1" hidden>
+      <h2 id="h-key" data-i18n="keyTitle">Public key check</h2>
       <p class="hint" data-i18n="keyHint">Shows what a public key is and looks for known mistakes: RSA keys that are too short, have a bad exponent, the ROCA flaw or a modulus that is easy to factor, points that are not on their curve, and an algorithm or use that does not fit. Never paste a private key.</p>
       <textarea id="key-in" rows="6" spellcheck="false" autocomplete="off" translate="no" placeholder="-----BEGIN PUBLIC KEY-----" aria-label="Public key: PEM, certificate, JWK or JWKS" data-i18n-aria-label="keyLabel"></textarea>
       <div class="row">
@@ -303,8 +322,27 @@ Frostkey</pre>
       <p class="hint" data-i18n="keyLimits">Passing means that no known problem was found, not that the key is safe: a public key cannot show how its private key was made or who has a copy. Certificates are read only for their key; expiry and issuer are not checked.</p>
     </section>
 
-    <section id="selftest" class="panel" role="tabpanel" aria-labelledby="tab-selftest" tabindex="0" hidden>
-      <h2 data-i18n="stTitle">Self-test</h2>
+    <section id="random" class="panel" aria-labelledby="h-random" tabindex="-1" hidden>
+      <h2 id="h-random" data-i18n="tabRandom">Random keys</h2>
+      <p class="hint" data-i18n="randomHint">From the browser's secure random generator. A UUID is only a name: do not use one as a secret. Version 7 also shows when it was made.</p>
+      <div class="grid2">
+        <label class="field"><span data-i18n="randomKind">Kind</span><select id="random-kind">
+          <option value="uuid4" data-i18n="randomUuid4">UUID version 4: all random</option>
+          <option value="uuid7" data-i18n="randomUuid7">UUID version 7: sorts by time</option>
+          <option value="hex-128" data-i18n="randomHex128">128 bits, hex</option>
+          <option value="hex-256" data-i18n="randomHex256">256 bits, hex</option>
+          <option value="base64-256" data-i18n="randomB64256">256 bits, Base64</option>
+          <option value="base64-512" data-i18n="randomB64512">512 bits, Base64</option>
+          <option value="base64url-256" data-i18n="randomUrl256">256 bits, Base64url</option>
+        </select></label>
+        <label class="field"><span data-i18n="randomCount">How many</span><select id="random-count"><option>1</option><option selected>3</option><option>5</option><option>10</option><option>25</option></select></label>
+      </div>
+      <table class="hashes" translate="no"><tbody id="random-out"></tbody></table>
+      <button id="random-btn" data-i18n="generate">Generate</button>
+    </section>
+
+    <section id="selftest" class="panel" aria-labelledby="h-selftest" tabindex="-1" hidden>
+      <h2 id="h-selftest" data-i18n="stTitle">Self-test</h2>
       <p class="hint" data-i18n="stHint">Runs the cryptography in this browser against answers published in standards, then damages FrostKey's own encrypted text and files in many ways and expects every copy to be refused. Takes a few seconds and sends nothing.</p>
       <div class="row">
         <button id="st-btn" data-i18n="stRun">Run the self-test</button>
@@ -317,7 +355,7 @@ Frostkey</pre>
     <p id="announce" class="sr-only" role="status"></p>
   </main>
 
-  <footer><span id="version" translate="no">v1.9.0</span> · <a href="SHA256SUMS" data-i18n="checksums">checksums</a> · MIT · <a href="https://github.com/shizukaprotect/frostkey" data-i18n="source">source</a> · <span data-i18n="by">by</span> <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
+  <footer class="wrap"><span id="version" translate="no">v1.10.0</span> · <a href="SHA256SUMS" data-i18n="checksums">checksums</a> · MIT · <a href="https://github.com/shizukaprotect/frostkey" data-i18n="source">source</a> · <span data-i18n="by">by</span> <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
   <script type="module" src="dist/boot.js"></script>
   <noscript><p class="frame-notice">FrostKey needs JavaScript. / <span lang="tr">FrostKey JavaScript gerektirir.</span></p></noscript>
 </body>
