@@ -29,11 +29,14 @@
 
 ## Tools
 
-| Tab | What it does | How |
+| Tool | What it does | How |
 |---|---|---|
 | **Strength** | Rates a password, estimates offline crack time, optional breach check | Pattern-based estimate (like zxcvbn): splits the password into the pieces cracking tools guess first (common passwords, dictionary words, names, years, sequences, separators) at 10¹⁰ guesses/s. Optionally knows your own name, birth year or pet, as a targeted attacker would. Breach check: [Have I Been Pwned](https://haveibeenpwned.com/Passwords) with k-anonymity |
 | **Generator** | Random passwords, 8–64 characters | `crypto.getRandomValues` with rejection sampling (no modulo bias) |
 | **Passphrase** | Memorable passphrases like `kar-elma-gemi-yıldız` | About 77 bits by default: 6 words from the [EFF Large Wordlist](https://www.eff.org/dice) (7,772 words) or 7 from the 2,113-word Turkish list, or **your own `.txt` word file**. Pick words yourself; they are not counted as random |
+| **Random keys** | UUIDs and random keys, up to 25 at once | `crypto.getRandomValues`; UUID versions 4 and 7 (RFC 9562), 128 to 512 bits in hex, Base64 or Base64url |
+| **QR code** | Text, links, keys and Wi-Fi networks as a QR code; saves PNG and SVG, prints | ISO/IEC 18004, versions 1 to 40 and all four levels, FrostKey's own code. The parts of a split key can be printed, one page each |
+| **Two-step code** | The codes a website asks for after the password, from its secret or `otpauth://` link | TOTP (RFC 6238) and HOTP (RFC 4226) with the browser's HMAC. The secret is never saved |
 | **Hash** | SHA-1 / 256 / 384 / 512 of text or a file | `crypto.subtle.digest` |
 | **Encrypt** | Password-based encryption of text **and files** up to 4 GB | AES-256-GCM, key from **Argon2id** (19 MiB, 2 passes), files in authenticated 1 MiB chunks. Or **age** files: a password (scrypt) or age key pairs (X25519), ChaCha20-Poly1305 |
 | **Split** | Splits a password or private key into 2-10 parts, of which as many as you choose open it again | A random one-time key shared with Shamir's scheme; the secret locked with it (ChaCha20-Poly1305) travels in every part, so altered or mixed-up parts are refused. Parts are plain text with a checksum |
@@ -44,14 +47,14 @@
 ## Screenshots
 
 <p align="center">
-  <img src="docs/strength.png" width="760" alt="Strength tab: Shizuka-Protect-2026! rated fair, 1.4 years, built from a name, a word and a year">
+  <img src="docs/strength.png" width="760" alt="Strength: Shizuka-Protect-2026! rated fair, 1.4 years, built from a name, a word and a year">
 </p>
 
 <table>
   <tr>
-    <td align="center" width="33%"><img src="docs/passphrase.png" alt="Passphrase tab in Turkish: seven words from the Turkish list, one picked by hand"></td>
-    <td align="center" width="33%"><img src="docs/files.png" alt="Encrypt tab: a .fkey file decrypted and verified"></td>
-    <td align="center" width="33%"><img src="docs/jwt.png" alt="JWT tab: an HS256 token with a valid signature"></td>
+    <td align="center" width="33%"><img src="docs/passphrase.png" alt="Passphrase in Turkish: seven words from the Turkish list, one picked by hand"></td>
+    <td align="center" width="33%"><img src="docs/files.png" alt="Encrypt: a .fkey file decrypted and verified"></td>
+    <td align="center" width="33%"><img src="docs/jwt.png" alt="JWT: an HS256 token with a valid signature"></td>
   </tr>
   <tr>
     <td align="center"><b>Passphrase</b><br><sub>Turkish interface and word list</sub></td>
@@ -62,8 +65,8 @@
 
 <table align="center">
   <tr>
-    <td align="center"><img src="docs/key.png" width="270" alt="Key check tab: a 1024-bit RSA public key reported as too short, with its type, size and fingerprints"></td>
-    <td align="center"><img src="docs/selftest.png" width="270" alt="Self-test tab: all 31 checks passed, with the published source of each answer"></td>
+    <td align="center"><img src="docs/key.png" width="270" alt="Key check: a 1024-bit RSA public key reported as too short, with its type, size and fingerprints"></td>
+    <td align="center"><img src="docs/selftest.png" width="270" alt="Self-test: all 31 checks passed, with the published source of each answer"></td>
   </tr>
   <tr>
     <td align="center"><b>Key check</b><br><sub>A short RSA key, found and explained</sub></td>
@@ -174,7 +177,14 @@ npx playwright install chromium && npm run test:e2e   # browser tests (BROWSER=f
 ```
 index.html              UI shell and CSP
 src/boot.ts             frame check, then loads the app
-src/app.ts              DOM wiring
+src/app.ts              DOM wiring of the older tools
+src/ui.ts               helpers that every tool shares
+src/home.ts             start page, menu, stars, addresses
+src/palette.ts          the window to find a tool
+src/theme.ts            light and dark
+src/qr.ts               QR codes (qr-ui.ts: the tool, and printing)
+src/otp.ts              two-step codes (otp-ui.ts: the tool), base32.ts
+src/random.ts           UUIDs (random-ui.ts: the tool)
 src/core.ts             text encryption, generator, strength, JWT, breach check
 src/keys.ts             reads public keys and looks for known problems
 src/bytes.ts            encoding helpers
@@ -205,7 +215,8 @@ test/reference/         independent Argon2 + BLAKE2b to cross-check @noble/hashe
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The English word list is the
+MIT. See [LICENSE](LICENSE). The font, [DM Sans](https://github.com/googlefonts/dm-fonts), is under the
+[SIL Open Font License](fonts/OFL-DMSans.txt). The English word list is the
 [EFF Large Wordlist](https://www.eff.org/dice) by the Electronic Frontier Foundation, used under
 [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) (four hyphenated words removed). The live site also ships
 [`@noble/hashes`](https://github.com/paulmillr/noble-hashes) and
