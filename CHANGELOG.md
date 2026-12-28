@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.20.0] — 2026-12-28
+
+### Added
+- **Read a certificate** or a whole chain: names, validity, issuer, key and fingerprints, with warnings for what is wrong,
+  and a check of the signatures and of the host name.
+
 ## [1.19.0] — 2026-12-28
 
 ### Added

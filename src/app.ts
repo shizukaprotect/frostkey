@@ -26,6 +26,7 @@ import { renderScan } from "./scan-ui.ts";
 import { renderLinks } from "./link-ui.ts";
 import { renderLeaks } from "./leak-ui.ts";
 import { renderPage } from "./page-ui.ts";
+import { renderCerts } from "./cert-ui.ts";
 import { renderRandom } from "./random-ui.ts";
 import { t, fmt, translateError, setLang, lang, numberLocale, type Lang } from "./i18n.ts";
 
@@ -1059,6 +1060,7 @@ langButtons.forEach((b) => b.addEventListener("click", () => {
   renderOtp();
   renderSign();
   renderConvert();
+  void renderCerts();
   renderPage();
   renderLeaks();
   renderLinks();

@@ -281,3 +281,5 @@ input[type=file]::file-selector-button:hover { background: var(--raised); }
 .host { margin: 0; font-size: 16px; color: var(--dim); overflow-wrap: anywhere; }
 .host b { color: var(--text); }
 .notes .bad { color: var(--red); }
+.parts .notes { display: grid; gap: 6px; margin: 0; padding: 0; }
+.parts .notes li { margin: 0; }

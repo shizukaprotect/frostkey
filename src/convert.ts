@@ -3,7 +3,7 @@ import { fromBase32 } from "./base32.ts";
 import { fromBase64Url, strictBase64Url, toHex } from "./bytes.ts";
 
 export type Encoding = "text" | "base64" | "base32" | "hex" | "url";
-export type Tool = "jwt" | "otp" | "key" | "encrypt" | "split" | "sign";
+export type Tool = "jwt" | "otp" | "key" | "encrypt" | "split" | "sign" | "cert";
 export interface Reading {
   kind: Encoding | "time" | "uuid" | Tool;
   bytes?: Uint8Array<ArrayBuffer>;
@@ -85,7 +85,8 @@ function readTool(s: string): Tool | null {
   if (/^FK[12]\./.test(s)) return "encrypt";
   if (/^frostkey-part-/i.test(s)) return "split";
   if (/^untrusted comment:/.test(s) || /^RW[A-Za-z0-9+/]{54}$/.test(s)) return "sign";
-  if (/^-----BEGIN (RSA PUBLIC KEY|PUBLIC KEY|CERTIFICATE)-----/.test(s)) return "key";
+  if (/^-----BEGIN (RSA PUBLIC KEY|PUBLIC KEY)-----/.test(s)) return "key";
+  if (/^-----BEGIN CERTIFICATE-----/.test(s)) return "cert";
   if (/^[\w-]+\.[\w-]+\.[\w-]*$/.test(s)) {
     try {
       const header = JSON.parse(asText(fromBase64Url(s.split(".")[0]!)) ?? "") as { alg?: unknown } | null;
