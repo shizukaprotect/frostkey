@@ -884,7 +884,7 @@ test("keyboard: every control shows where the focus is", async () => {
     const missing = await page.evaluate((id) => {
       const out: string[] = [];
       for (const el of document.querySelectorAll<HTMLElement>(`#side :is(a, button), #bar a, #${id} :is(a, button, input, select, textarea, summary)`)) {
-        if (!el.offsetParent || (el as HTMLButtonElement).disabled || (el.closest(".chips") && el.previousElementSibling)) continue;
+        if (!el.offsetParent || (el.tagName !== "SUMMARY" && el.closest("details:not([open])")) || (el as HTMLButtonElement).disabled || (el.closest(".chips") && el.previousElementSibling)) continue;
         const border = getComputedStyle(el).borderColor;
         el.focus();
         const st = getComputedStyle(el.closest(".drop") ?? el);
