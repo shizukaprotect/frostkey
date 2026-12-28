@@ -39,6 +39,7 @@
 | **Two-step code** | The codes a website asks for after the password, from its secret or `otpauth://` link | TOTP (RFC 6238) and HOTP (RFC 4226) with the browser's HMAC. The secret is never saved |
 | **Hash** | SHA-1 / 256 / 384 / 512 of text or a file | `crypto.subtle.digest` |
 | **Encrypt** | Password-based encryption of text **and files** up to 4 GB | AES-256-GCM, key from **Argon2id** (19 MiB, 2 passes), files in authenticated 1 MiB chunks. Or **age** files: a password (scrypt) or age key pairs (X25519), ChaCha20-Poly1305 |
+| **Sign files** | Signs files and checks signatures, makes key pairs | The format of [minisign](https://jedisct1.github.io/minisign/): Ed25519 (the browser's) over BLAKE2b-512. Private keys are files locked with a password (scrypt, 128 MiB) |
 | **Split** | Splits a password or private key into 2-10 parts, of which as many as you choose open it again | A random one-time key shared with Shamir's scheme; the secret locked with it (ChaCha20-Poly1305) travels in every part, so altered or mixed-up parts are refused. Parts are plain text with a checksum |
 | **JWT** | Decodes a token, flags risks and **verifies the signature** | HS, RS, PS, ES and EdDSA via WebCrypto; keys as PEM, PKCS#1, JWK, JWKS (by `kid`) or certificate; optional `iss`/`aud` check; warns about weak keys; refuses `alg: none` and algorithm confusion |
 | **Key check** | Shows a public key's type, size and fingerprints, and known problems | PEM, PKCS#1, certificate, JWK or JWKS. Finds short RSA keys, bad exponents, ROCA, moduli that are easy to factor, and points off their curve or of tiny order. Passing means no known problem was found, not that the key is safe |
@@ -184,6 +185,7 @@ src/palette.ts          the window to find a tool
 src/theme.ts            light and dark
 src/qr.ts               QR codes (qr-ui.ts: the tool, and printing)
 src/otp.ts              two-step codes (otp-ui.ts: the tool), base32.ts
+src/sign.ts             minisign signatures (sign-ui.ts: the tool)
 src/random.ts           UUIDs (random-ui.ts: the tool)
 src/core.ts             text encryption, generator, strength, JWT, breach check
 src/keys.ts             reads public keys and looks for known problems

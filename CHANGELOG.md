@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.13.0] — 2026-12-28
+
+### Added
+- **Sign files.** Signs files, checks signatures and makes key pairs, in the format of minisign.
+
 ## [1.12.0] — 2026-12-28
 
 ### Added
