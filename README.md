@@ -1,6 +1,6 @@
 <div align="center">
 
-# ❄ FrostKey
+<h1><img src="docs/banner.svg" width="100%" alt="Frostkey Tools"></h1>
 
 **A client-side crypto toolkit. Everything runs on your device, online or offline.**
 

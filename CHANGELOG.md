@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- New logo: a snowflake whose arms are the tools of a pocket knife, in the app, its icons and the README.
+
 ## [1.9.0] — 2026-12-28
 
 ### Added
