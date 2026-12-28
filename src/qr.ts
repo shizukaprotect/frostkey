@@ -19,18 +19,18 @@ const CORRECTION: Record<Level, [bytes: number[], blocks: number[]]> = {
     [1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81]],
 };
 /** From version 27 on, every block has the same number of correction bytes. */
-const correctionBytes = (version: number, level: Level): number => CORRECTION[level][0][version - 1] ?? (level === "M" ? 28 : 30);
-const blocks = (version: number, level: Level): number => CORRECTION[level][1][version - 1]!;
+export const correctionBytes = (version: number, level: Level): number => CORRECTION[level][0][version - 1] ?? (level === "M" ? 28 : 30);
+export const blocks = (version: number, level: Level): number => CORRECTION[level][1][version - 1]!;
 
 /** Where the small squares (alignment patterns) have their centres, on both axes. */
-function alignment(version: number): number[] {
+export function alignment(version: number): number[] {
   if (version === 1) return [];
   const last = 4 * version + 10, gaps = Math.floor(version / 7) + 1;
   const step = version === 32 ? 26 : 2 * Math.ceil((last - 6) / gaps / 2);
   return [6, ...Array.from({ length: gaps }, (_, i) => last - step * (gaps - 1 - i))];
 }
 /** Bytes, data and correction together, that a version holds. */
-function capacity(version: number): number {
+export function capacity(version: number): number {
   const size = 4 * version + 17, small = alignment(version).length;
   let modules = size * size - 3 * 64 - 31 - 2 * (size - 16); // corners with their borders, format, timing
   if (small) modules -= 25 * (small * small - 3) - 10 * (small - 2); // the ones on a timing line share 5 modules with it
@@ -39,13 +39,13 @@ function capacity(version: number): number {
 }
 
 // ---------- error correction: Reed-Solomon over GF(2^8) modulo x^8 + x^4 + x^3 + x^2 + 1 ----------
-const EXP = new Uint8Array(510), LOG = new Uint8Array(256);
+export const EXP = new Uint8Array(510), LOG = new Uint8Array(256);
 for (let i = 0, x = 1; i < 255; i++) {
   EXP[i] = EXP[i + 255] = x;
   LOG[x] = i;
   x = (x << 1) ^ (x > 127 ? 0x11d : 0);
 }
-const times = (a: number, b: number): number => (a && b ? EXP[LOG[a]! + LOG[b]!]! : 0);
+export const times = (a: number, b: number): number => (a && b ? EXP[LOG[a]! + LOG[b]!]! : 0);
 
 /** The remainder of data(x) * x^count divided by (x - 1)(x - 2)(x - 4)… */
 function correction(data: number[], count: number): number[] {
@@ -64,7 +64,7 @@ function correction(data: number[], count: number): number[] {
 }
 
 // ---------- text to bits ----------
-const SHORT = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+export const SHORT = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 
 function bitsOf(text: string, version: number): number[] {
   const out: number[] = [];
@@ -107,12 +107,12 @@ function codewords(bits: number[], version: number, level: Level): number[] {
 
 // ---------- drawing ----------
 /** `value` followed by the remainder of dividing it by `divisor` (the BCH codes of the format and the version). */
-function withCheck(value: number, divisor: number, checkBits: number): number {
+export function withCheck(value: number, divisor: number, checkBits: number): number {
   let rest = value << checkBits;
   for (let i = 31 - Math.clz32(rest); i >= checkBits; i = 31 - Math.clz32(rest)) rest ^= divisor << (i - checkBits);
   return (value << checkBits) | rest;
 }
-const MASKS: ((x: number, y: number) => boolean)[] = [
+export const MASKS: ((x: number, y: number) => boolean)[] = [
   (x, y) => (x + y) % 2 === 0,
   (_, y) => y % 2 === 0,
   (x) => x % 3 === 0,
@@ -124,7 +124,7 @@ const MASKS: ((x: number, y: number) => boolean)[] = [
 ];
 
 /** Everything but the data. `null` is a module that data will fill. */
-function frame(version: number): (boolean | null)[][] {
+export function frame(version: number): (boolean | null)[][] {
   const size = 4 * version + 17;
   const grid = Array.from({ length: size }, () => new Array<boolean | null>(size).fill(null));
   const set = (x: number, y: number, dark: boolean): void => { if (x >= 0 && y >= 0 && x < size && y < size) grid[y]![x] = dark; };
@@ -179,6 +179,19 @@ function penalty(grid: Modules): number {
   return points + 10 * Math.floor(Math.abs((dark * 20) / (size * size) - 10));
 }
 
+/** The modules for data in their order: two columns at a time from the right, up and down in turn, around what is there. */
+export function places(empty: (boolean | null)[][]): [x: number, y: number][] {
+  const out: [number, number][] = [], size = empty.length;
+  for (let right = size - 1, up = true; right > 0; right -= 2, up = !up) {
+    if (right === 6) right--; // the timing column
+    for (let i = 0; i < size; i++) for (const x of [right, right - 1]) {
+      const y = up ? size - 1 - i : i;
+      if (empty[y]![x] === null) out.push([x, y]);
+    }
+  }
+  return out;
+}
+
 /** The smallest code that holds the text. */
 export function qrCode(text: string, level: Level = "M"): QrCode {
   if (!text) throw new Error("nothing to encode");
@@ -190,19 +203,11 @@ export function qrCode(text: string, level: Level = "M"): QrCode {
     if (bits.length <= 8 * (capacity(version) - blocks(version, level) * correctionBytes(version, level))) break;
   }
   const bytes = codewords(bits, version, level), empty = frame(version), size = empty.length;
-  // two columns at a time from the right, up and down in turn, around everything that is already there
-  const places: [x: number, y: number][] = [];
-  for (let right = size - 1, up = true; right > 0; right -= 2, up = !up) {
-    if (right === 6) right--; // the timing column
-    for (let i = 0; i < size; i++) for (const x of [right, right - 1]) {
-      const y = up ? size - 1 - i : i;
-      if (empty[y]![x] === null) places.push([x, y]);
-    }
-  }
+  const spots = places(empty);
   let best: Modules = [], lowest = Infinity;
   MASKS.forEach((mask, id) => {
     const grid = empty.map((row) => row.map(Boolean));
-    places.forEach(([x, y], i) => { grid[y]![x] = (((bytes[i >> 3] ?? 0) >> (7 - (i & 7))) & 1) === 1 !== mask(x, y); });
+    spots.forEach(([x, y], i) => { grid[y]![x] = (((bytes[i >> 3] ?? 0) >> (7 - (i & 7))) & 1) === 1 !== mask(x, y); });
     drawFormat(grid, level, id);
     const points = penalty(grid);
     if (points < lowest) { lowest = points; best = grid; }
@@ -226,4 +231,10 @@ export const qrPath = (code: QrCode): string => code.modules.map((row, y) => {
 export function wifiText(name: string, password: string, hidden = false): string {
   const safe = (s: string): string => s.replace(/[\\;,:"]/g, "\\$&");
   return `WIFI:T:${password ? "WPA" : "nopass"};S:${safe(name)};${password ? `P:${safe(password)};` : ""}${hidden ? "H:true;" : ""};`;
+}
+/** The network in such a text, or null. */
+export function readWifi(text: string): { name: string; password: string } | null {
+  if (!/^WIFI:/i.test(text)) return null;
+  const part = (key: string): string => new RegExp(`(?:^WIFI:|;)${key}:((?:\\\\.|[^\\\\;])*)`, "i").exec(text)?.[1]!.replace(/\\(.)/g, "$1") ?? "";
+  return part("S") ? { name: part("S"), password: part("P") } : null;
 }

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.16.0] — 2026-12-28
+
+### Added
+- **Read a QR code** with the camera, from a picture file or a pasted screenshot. Links are shown, not opened.
+
 ## [1.15.0] — 2026-12-28
 
 ### Added
