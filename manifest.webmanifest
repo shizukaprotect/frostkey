@@ -1,7 +1,7 @@
 {
   "name": "FrostKey: client-side crypto toolkit",
   "short_name": "FrostKey",
-  "description": "Password strength, generators, hashing, AES-256-GCM text and file encryption and a JWT inspector. Runs entirely on your device.",
+  "description": "Password, encryption and key tools that run in your browser.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

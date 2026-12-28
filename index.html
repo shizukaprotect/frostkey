@@ -8,7 +8,7 @@
         content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://api.pwnedpasswords.com; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types frostkey">
   <meta name="referrer" content="no-referrer">
   <title>FrostKey — client-side crypto toolkit</title>
-  <meta name="description" content="Password strength, password generator, hashing, AES-256-GCM text encryption and JWT inspection. Runs entirely in your browser.">
+  <meta name="description" content="Password, encryption and key tools that run in your browser.">
   <link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#0c0d12">
@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="src/style.css">
 </head>
 <body>
-  <svg hidden><symbol id="i-strength" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0M12 17l4-6"/></symbol><symbol id="i-generate" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.500 8.500h.01M15.500 8.500h.01M12 12h.01M8.500 15.500h.01M15.500 15.500h.01"/></symbol><symbol id="i-passphrase" viewBox="0 0 24 24"><path d="M4 7h7M4 12h16M4 17h11M15 7h5"/></symbol><symbol id="i-encrypt" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v2"/></symbol><symbol id="i-split" viewBox="0 0 24 24"><path d="M12 4v5M12 9l-6 6M12 9l6 6M12 9v6"/><circle cx="6" cy="17.500" r="2"/><circle cx="12" cy="17.500" r="2"/><circle cx="18" cy="17.500" r="2"/></symbol><symbol id="i-hash" viewBox="0 0 24 24"><path d="M9.500 4l-2 16M16.500 4l-2 16M5 9h15M4 15h15"/></symbol><symbol id="i-jwt" viewBox="0 0 24 24"><path d="M9 4c-3 0-1 7-5 8 4 1 2 8 5 8M15 4c3 0 1 7 5 8-4 1-2 8-5 8"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M13.500 9.500l2 2"/></symbol><symbol id="i-selftest" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5"/></symbol><symbol id="i-random" viewBox="0 0 24 24"><path d="M4 7h3c5 0 5 10 10 10h3M4 17h3c5 0 5-10 10-10h3M17.500 4.500L20 7l-2.500 2.500M17.500 14.500L20 17l-2.500 2.500"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol><symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16" fill="currentColor"/></symbol><symbol id="i-local" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M9 20h6M12 16v4"/></symbol><symbol id="i-offline" viewBox="0 0 24 24"><path d="M4 4l16 16M5 12a10 10 0 0 1 4-2.500M12.500 9a10 10 0 0 1 6.500 3M8.500 15.500a5 5 0 0 1 6 0M12 19h.01"/></symbol><symbol id="i-open" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></symbol><symbol id="i-otp" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.500"/><path d="M12 9v4l2.500 2M9.500 3h5"/></symbol><symbol id="i-qr" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2M20 14v2M14 20h2M19 19l1 1"/></symbol></svg>
+  <svg hidden><symbol id="i-strength" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0M12 17l4-6"/></symbol><symbol id="i-generate" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.500 8.500h.01M15.500 8.500h.01M12 12h.01M8.500 15.500h.01M15.500 15.500h.01"/></symbol><symbol id="i-passphrase" viewBox="0 0 24 24"><path d="M4 7h7M4 12h16M4 17h11M15 7h5"/></symbol><symbol id="i-encrypt" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v2"/></symbol><symbol id="i-split" viewBox="0 0 24 24"><path d="M12 4v5M12 9l-6 6M12 9l6 6M12 9v6"/><circle cx="6" cy="17.500" r="2"/><circle cx="12" cy="17.500" r="2"/><circle cx="18" cy="17.500" r="2"/></symbol><symbol id="i-hash" viewBox="0 0 24 24"><path d="M9.500 4l-2 16M16.500 4l-2 16M5 9h15M4 15h15"/></symbol><symbol id="i-jwt" viewBox="0 0 24 24"><path d="M9 4c-3 0-1 7-5 8 4 1 2 8 5 8M15 4c3 0 1 7 5 8-4 1-2 8-5 8"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M13.500 9.500l2 2"/></symbol><symbol id="i-selftest" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5"/></symbol><symbol id="i-random" viewBox="0 0 24 24"><path d="M4 7h3c5 0 5 10 10 10h3M4 17h3c5 0 5-10 10-10h3M17.500 4.500L20 7l-2.500 2.500M17.500 14.500L20 17l-2.500 2.500"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol><symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16" fill="currentColor"/></symbol><symbol id="i-otp" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.500"/><path d="M12 9v4l2.500 2M9.500 3h5"/></symbol><symbol id="i-qr" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2M20 14v2M14 20h2M19 19l1 1"/></symbol></svg>
   <a class="skip" href="#home" data-i18n="allTools">All tools</a>
   <header class="top">
     <button id="menu-open" class="plain" type="button" aria-controls="side" aria-expanded="false" aria-label="Menu" data-i18n-aria-label="menu"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
@@ -42,47 +42,38 @@
   <main>
     <section id="home" class="home" aria-labelledby="h-home" tabindex="-1">
       <div class="hero">
+        <img src="icons/logo.svg" width="76" height="76" alt="">
         <div>
-          <h1 id="h-home" data-i18n="homeTitle">Tools for what must stay private.</h1>
-          <p class="lead" data-i18n="lead">Passwords, encryption and keys in one place. Every tool runs in your browser, and what you type stays on your device.</p>
-          <div class="choice">
-            <a class="button" href="#encrypt" data-i18n="heroEncrypt">Encrypt something</a>
-            <button class="ghost" type="button" data-find data-i18n="findTool">Find a tool</button>
-          </div>
+          <h1 id="h-home" translate="no">FrostKey</h1>
+          <p class="lead" data-i18n="lead">Password, encryption and key tools. They run in your browser, no account needed.</p>
         </div>
-        <img src="icons/logo.svg" width="232" height="232" alt="">
       </div>
-      <ul class="facts">
-        <li><svg class="i" aria-hidden="true"><use href="#i-local"/></svg><span><b data-i18n="factLocal">Nothing is uploaded</b><span data-i18n="factLocalNote">Files and text never leave the device. The optional breach check sends 5 characters of a hash.</span></span></li>
-        <li><svg class="i" aria-hidden="true"><use href="#i-offline"/></svg><span><b data-i18n="factOffline">Works offline</b><span data-i18n="factOfflineNote">After the first visit it needs no connection, and it can be installed as an app.</span></span></li>
-        <li><svg class="i" aria-hidden="true"><use href="#i-open"/></svg><span><b data-i18n="factOpen">Open to inspection</b><span data-i18n="factOpenNote">The source is public, and every release can be rebuilt and compared.</span></span></li>
-      </ul>
       <div class="group starred" hidden><h2 data-i18n="groupStarred">Favourites</h2><ul id="tools-starred" class="tools"></ul></div>
       <div class="group"><h2 data-i18n="groupPasswords">Passwords</h2><ul class="tools">
-        <li data-tool="strength" data-words="password entropy crack breach pwned parola şifre güvenlik sızıntı"><a href="#strength"><svg class="i" aria-hidden="true"><use href="#i-strength"/></svg><b data-i18n="tabStrength">Strength</b><span data-i18n="aboutStrength">How long would a password hold out?</span></a><button type="button" class="star" aria-pressed="false"></button></li>
-        <li data-tool="generate" data-words="password random create parola şifre üret oluştur rastgele"><a href="#generate"><svg class="i" aria-hidden="true"><use href="#i-generate"/></svg><b data-i18n="tabGenerator">Generator</b><span data-i18n="aboutGenerate">A random, strong password</span></a><button type="button" class="star" aria-pressed="false"></button></li>
-        <li data-tool="passphrase" data-words="words diceware parola şifre kelime"><a href="#passphrase"><svg class="i" aria-hidden="true"><use href="#i-passphrase"/></svg><b data-i18n="tabPassphrase">Passphrase</b><span data-i18n="aboutPassphrase">A password made of words, easier to remember</span></a><button type="button" class="star" aria-pressed="false"></button></li>
-        <li data-tool="otp" data-words="2fa totp hotp authenticator two factor otpauth iki adımlı doğrulama kod google steam giriş"><a href="#otp"><svg class="i" aria-hidden="true"><use href="#i-otp"/></svg><b data-i18n="tabOtp">Two-step code</b><span data-i18n="aboutOtp">The 6 digits that a website asks for after the password</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="strength" data-words="password entropy crack breach pwned parola şifre güvenlik sızıntı"><a href="#strength"><svg class="i" aria-hidden="true"><use href="#i-strength"/></svg><b data-i18n="tabStrength">Strength</b><span data-i18n="aboutStrength">Estimated time to crack, breach check</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="generate" data-words="password random create parola şifre üret oluştur rastgele"><a href="#generate"><svg class="i" aria-hidden="true"><use href="#i-generate"/></svg><b data-i18n="tabGenerator">Generator</b><span data-i18n="aboutGenerate">8 to 64 random characters</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="passphrase" data-words="words diceware parola şifre kelime"><a href="#passphrase"><svg class="i" aria-hidden="true"><use href="#i-passphrase"/></svg><b data-i18n="tabPassphrase">Passphrase</b><span data-i18n="aboutPassphrase">From English, Turkish or your own words</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="otp" data-words="2fa totp hotp authenticator two factor otpauth iki adımlı doğrulama kod google steam giriş"><a href="#otp"><svg class="i" aria-hidden="true"><use href="#i-otp"/></svg><b data-i18n="tabOtp">Two-step code</b><span data-i18n="aboutOtp">TOTP and HOTP</span></a><button type="button" class="star" aria-pressed="false"></button></li>
       </ul></div>
       <div class="group"><h2 data-i18n="groupProtect">Encrypt and share</h2><ul class="tools">
-        <li data-tool="encrypt" data-words="decrypt aes age file secret çöz dosya kilit gizli şifreli"><a href="#encrypt"><svg class="i" aria-hidden="true"><use href="#i-encrypt"/></svg><b data-i18n="tabEncrypt">Encrypt</b><span data-i18n="aboutEncrypt">Lock text and files with a password or keys</span></a><button type="button" class="star" aria-pressed="false"></button></li>
-        <li data-tool="split" data-words="shamir secret sharing backup böl yedek parça paylaş"><a href="#split"><svg class="i" aria-hidden="true"><use href="#i-split"/></svg><b data-i18n="tabSplit">Split</b><span data-i18n="aboutSplit">Split a key into parts; some of them open it again</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="encrypt" data-words="decrypt aes age file secret çöz dosya kilit gizli şifreli"><a href="#encrypt"><svg class="i" aria-hidden="true"><use href="#i-encrypt"/></svg><b data-i18n="tabEncrypt">Encrypt</b><span data-i18n="aboutEncrypt">Text and files, .fkey or .age</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="split" data-words="shamir secret sharing backup böl yedek parça paylaş"><a href="#split"><svg class="i" aria-hidden="true"><use href="#i-split"/></svg><b data-i18n="tabSplit">Split</b><span data-i18n="aboutSplit">Shamir's secret sharing</span></a><button type="button" class="star" aria-pressed="false"></button></li>
       </ul></div>
       <div class="group"><h2 data-i18n="groupCheck">Check</h2><ul class="tools">
-        <li data-tool="hash" data-words="sha checksum digest md5 özet sağlama"><a href="#hash"><svg class="i" aria-hidden="true"><use href="#i-hash"/></svg><b data-i18n="tabHash">Hash</b><span data-i18n="aboutHash">Fingerprint of a text or file</span></a><button type="button" class="star" aria-pressed="false"></button></li>
-        <li data-tool="jwt" data-words="token json web signature jws imza belirteç"><a href="#jwt"><svg class="i" aria-hidden="true"><use href="#i-jwt"/></svg><b translate="no">JWT</b><span data-i18n="aboutJwt">Look inside a token and verify its signature</span></a><button type="button" class="star" aria-pressed="false"></button></li>
-        <li data-tool="key" data-words="rsa ecdsa certificate jwk pem sertifika"><a href="#key"><svg class="i" aria-hidden="true"><use href="#i-key"/></svg><b data-i18n="tabKey">Key check</b><span data-i18n="aboutKey">Is a public key sound?</span></a><button type="button" class="star" aria-pressed="false"></button></li>
-        <li data-tool="selftest" data-words="test verify sınama deneme"><a href="#selftest"><svg class="i" aria-hidden="true"><use href="#i-selftest"/></svg><b data-i18n="tabSelftest">Self-test</b><span data-i18n="aboutSelftest">Test the cryptography in this browser</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="hash" data-words="sha checksum digest md5 özet sağlama"><a href="#hash"><svg class="i" aria-hidden="true"><use href="#i-hash"/></svg><b data-i18n="tabHash">Hash</b><span data-i18n="aboutHash">SHA-1, SHA-256, SHA-384, SHA-512</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="jwt" data-words="token json web signature jws imza belirteç"><a href="#jwt"><svg class="i" aria-hidden="true"><use href="#i-jwt"/></svg><b translate="no">JWT</b><span data-i18n="aboutJwt">Decode, verify the signature</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="key" data-words="rsa ecdsa certificate jwk pem sertifika"><a href="#key"><svg class="i" aria-hidden="true"><use href="#i-key"/></svg><b data-i18n="tabKey">Key check</b><span data-i18n="aboutKey">RSA, EC and Ed25519 public keys</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="selftest" data-words="test verify sınama deneme"><a href="#selftest"><svg class="i" aria-hidden="true"><use href="#i-selftest"/></svg><b data-i18n="tabSelftest">Self-test</b><span data-i18n="aboutSelftest">Known answers and damaged files</span></a><button type="button" class="star" aria-pressed="false"></button></li>
       </ul></div>
       <div class="group"><h2 data-i18n="groupMake">Create</h2><ul class="tools">
-        <li data-tool="qr" data-words="qr code wifi wi-fi print barcode karekod kare kod kablosuz yazdır"><a href="#qr"><svg class="i" aria-hidden="true"><use href="#i-qr"/></svg><b data-i18n="tabQr">QR code</b><span data-i18n="aboutQr">For text, links, keys and Wi-Fi</span></a><button type="button" class="star" aria-pressed="false"></button></li>
-        <li data-tool="random" data-words="uuid guid token secret bytes api rastgele anahtar kimlik"><a href="#random"><svg class="i" aria-hidden="true"><use href="#i-random"/></svg><b data-i18n="tabRandom">Random keys</b><span data-i18n="aboutRandom">UUIDs and random keys</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="qr" data-words="qr code wifi wi-fi print barcode karekod kare kod kablosuz yazdır"><a href="#qr"><svg class="i" aria-hidden="true"><use href="#i-qr"/></svg><b data-i18n="tabQr">QR code</b><span data-i18n="aboutQr">Text, links, Wi-Fi</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="random" data-words="uuid guid token secret bytes api rastgele anahtar kimlik"><a href="#random"><svg class="i" aria-hidden="true"><use href="#i-random"/></svg><b data-i18n="tabRandom">Random keys</b><span data-i18n="aboutRandom">UUID, hex, Base64</span></a><button type="button" class="star" aria-pressed="false"></button></li>
       </ul></div>
     </section>
 
     <section id="strength" class="panel" aria-labelledby="h-strength" tabindex="-1" hidden>
       <h2 id="h-strength" data-i18n="strengthTitle">Password strength</h2>
-      <p class="hint" data-i18n="strengthHint">Estimates how long an offline attacker needs at 10 billion guesses per second, knowing what cracking tools try first: common passwords, words, names, years and keyboard patterns.</p>
+      <p class="hint" data-i18n="strengthHint">Assumes 10 billion guesses per second, common passwords and names first.</p>
       <div class="row">
         <input id="pw" aria-label="Type a password" data-i18n-aria-label="pwPlaceholder" type="password" autocomplete="off" spellcheck="false" data-i18n-placeholder="pwPlaceholder" placeholder="Type a password">
         <button id="pw-toggle" class="ghost" data-i18n="show">Show</button>
@@ -97,7 +88,7 @@
       <ul id="pw-notes" class="notes"></ul>
       <div class="sub">
         <h3 data-i18n="breachTitle">Known breaches</h3>
-        <p class="hint" data-i18n-html="breachHint">Checks <a href="https://haveibeenpwned.com/Passwords" rel="noreferrer">Have I Been Pwned</a> with k-anonymity: only the first 5 characters of the password's SHA-1 hash are sent, never the password. This is the only network request FrostKey can make, and only when you press the button.</p>
+        <p class="hint" data-i18n-html="breachHint">Looks the password up in <a href="https://haveibeenpwned.com/Passwords" rel="noreferrer">Have I Been Pwned</a>. Only the first 5 characters of its SHA-1 hash are sent. Nothing else on this site uses the network.</p>
         <div class="row">
           <button id="pwned-btn" class="ghost" data-i18n="breachBtn">Check breaches</button>
           <p id="pwned-out" class="status" role="status"></p>
@@ -107,7 +98,7 @@
 
     <section id="generate" class="panel" aria-labelledby="h-generate" tabindex="-1" hidden>
       <h2 id="h-generate" data-i18n="genTitle">Password generator</h2>
-      <p class="hint" data-i18n-html="genHint">Uses <code>crypto.getRandomValues</code> with rejection sampling, so every character is equally likely.</p>
+      <p class="hint" data-i18n-html="genHint">Uses <code>crypto.getRandomValues</code>; every character is equally likely.</p>
       <div class="row">
         <output id="gen-out" class="mono big" translate="no">–</output>
         <button id="gen-copy" class="ghost" data-i18n="copy">Copy</button>
@@ -126,7 +117,7 @@
 
     <section id="passphrase" class="panel" aria-labelledby="h-passphrase" tabindex="-1" hidden>
       <h2 id="h-passphrase" data-i18n="ppTitle">Passphrase generator</h2>
-      <p class="hint" data-i18n="ppHint">Random words are easier to remember than random characters. Each random word adds log₂(list size) bits, and FrostKey starts with enough words for about 77 bits: 6 from the 7,772-word EFF list, or 7 from the 2,113-word Turkish list. The English list is the EFF Large Wordlist (CC BY 3.0 US).</p>
+      <p class="hint" data-i18n="ppHint">Starts at about 77 bits: 6 words from the EFF list (7,772 words, CC BY 3.0 US) or 7 from the Turkish list (2,113).</p>
 
       <div id="pp-start" class="ask">
         <h3 id="pp-ask" tabindex="-1" data-i18n="ppAsk">Do you have your own word file?</h3>
@@ -135,11 +126,11 @@
           <button id="pp-no" class="ghost" data-i18n="ppNo">No, use a built-in list</button>
         </div>
         <div class="help">
-          <p data-i18n-html="ppFormat">FrostKey can only read blocks of text inside <strong>.txt</strong> files: one word per line, in order. For example:</p>
+          <p data-i18n-html="ppFormat">A <strong>.txt</strong> file with one word per line:</p>
           <pre class="example" translate="no">Shizuka
 Protect
 Frostkey</pre>
-          <p data-i18n="ppFormat2">A file like this gives three words. Your file stays on your device and is never uploaded.</p>
+          <p data-i18n="ppFormat2">This one has three words. The file is not uploaded.</p>
         </div>
       </div>
 
@@ -154,7 +145,7 @@ Frostkey</pre>
           <textarea id="pp-words" aria-label="Word list, one word per line" data-i18n-aria-label="ppWordsLabel" rows="5" spellcheck="false" translate="no" placeholder="Shizuka&#10;Protect&#10;Frostkey&#10;…"></textarea>
         </details>
         <p id="pp-custom-status" class="status" role="status"></p>
-        <p class="hint" data-i18n="ppMinHint">At least 64 different words are needed. Duplicates and lines that are not words are skipped.</p>
+        <p class="hint" data-i18n="ppMinHint">At least 64 different words. Repeats and other lines are skipped.</p>
         <div class="row">
           <button id="pp-file-back" class="ghost" data-i18n="back">Back</button>
           <button id="pp-file-next" disabled data-i18n="ppUse">Use these words</button>
@@ -202,7 +193,7 @@ Frostkey</pre>
 
         <div class="sub">
           <h3 data-i18n="pickTitle">Pick your own words</h3>
-          <p class="hint" data-i18n="pickHint">Browse the list and tap words to put them in your passphrase; they land in random positions and the rest is filled with random words. Words you choose yourself are not random, so they do not count towards the entropy above.</p>
+          <p class="hint" data-i18n="pickHint">Tap words to include them. Words you pick are not random, so they are left out of the entropy.</p>
           <div class="picked-bar">
             <span id="pp-picked-count" tabindex="-1">Picked 0 / 6</span>
             <button id="pp-clear" class="ghost small" hidden data-i18n="clear">Clear</button>
@@ -217,7 +208,7 @@ Frostkey</pre>
 
     <section id="otp" class="panel" aria-labelledby="h-otp" tabindex="-1" hidden>
       <h2 id="h-otp" data-i18n="tabOtp">Two-step code</h2>
-      <p class="hint" data-i18n="otpHint">Paste the secret that a website shows next to its QR code, or an otpauth:// link. It is not saved: once the page is closed, it is gone. Keep it where you keep your passwords, but not next to the password it protects.</p>
+      <p class="hint" data-i18n="otpHint">Paste the secret or the otpauth:// link. It is not saved.</p>
       <div class="row">
         <input id="otp-in" type="password" aria-label="Secret or otpauth:// link" data-i18n-aria-label="otpSecret" placeholder="Secret or otpauth:// link" data-i18n-placeholder="otpSecret" autocomplete="off" spellcheck="false" autocapitalize="off">
         <button id="otp-show" class="ghost" type="button" data-i18n="show">Show</button>
@@ -230,7 +221,7 @@ Frostkey</pre>
         <p id="otp-count" class="hint"></p>
         <div class="choice">
           <button id="otp-copy" type="button" data-i18n="copy">Copy</button>
-          <button id="otp-qr" class="ghost" type="button" data-i18n="otpQr">QR code for an authenticator app</button>
+          <button id="otp-qr" class="ghost" type="button" data-i18n="otpQr">Show its QR code</button>
         </div>
       </div>
       <details><summary data-i18n="otpMore">Unusual settings, and a new secret</summary>
@@ -243,12 +234,12 @@ Frostkey</pre>
           <div><button id="otp-new" class="ghost" type="button" data-i18n="otpNew">Make a new secret</button></div>
         </div>
       </details>
-      <p class="hint" data-i18n="otpClock">If a website refuses the code, look at the clock of this device first: the code depends on the time.</p>
+      <p class="hint" data-i18n="otpClock">Code refused? Check the clock of this device.</p>
     </section>
 
     <section id="hash" class="panel" aria-labelledby="h-hash" tabindex="-1" hidden>
       <h2 id="h-hash" data-i18n="hashTitle">Hash</h2>
-      <p class="hint" data-i18n="hashHint">SHA-1 is shown for checksums only; it is broken for security use.</p>
+      <p class="hint" data-i18n="hashHint">SHA-1 is for checksums only.</p>
       <textarea id="hash-in" aria-label="Text to hash" data-i18n-aria-label="hashPlaceholder" rows="4" spellcheck="false" data-i18n-placeholder="hashPlaceholder" placeholder="Text to hash"></textarea>
       <label class="file"><span data-i18n="hashFile">…or drop / pick a file</span> <input id="hash-file" type="file"></label>
       <table class="hashes" translate="no"><tbody id="hash-out"></tbody></table>
@@ -256,7 +247,7 @@ Frostkey</pre>
 
     <section id="encrypt" class="panel" aria-labelledby="h-encrypt" tabindex="-1" hidden>
       <h2 id="h-encrypt" data-i18n="encTitle">Encrypt text</h2>
-      <p class="hint" data-i18n="encHint">AES-256-GCM with a key from Argon2id (19 MiB of memory, 2 passes), a random salt and IV each time. Tampering is detected. Older FK1 payloads still decrypt.</p>
+      <p class="hint" data-i18n="encHint">AES-256-GCM, key from Argon2id (19 MiB, 2 passes). Also opens older FK1 text.</p>
       <textarea id="enc-in" aria-label="Plain text, or an FK2.… payload to decrypt" data-i18n-aria-label="encPlaceholder" translate="no" rows="5" spellcheck="false" data-i18n-placeholder="encPlaceholder" placeholder="Plain text, or an FK2.… payload to decrypt"></textarea>
       <div class="row">
         <input id="enc-pw" aria-label="Password" data-i18n-aria-label="password" type="password" autocomplete="new-password" data-i18n-placeholder="password" placeholder="Password">
@@ -268,7 +259,7 @@ Frostkey</pre>
 
       <div class="sub">
         <h3 data-i18n="filesTitle">Files</h3>
-        <p class="hint" data-i18n-html="filesHint">Encrypt any file (PDF, photo, video, zip…) up to 4 GB into a <code>.fkey</code> (or <code>.age</code>) file, or pick a <code>.fkey</code> or <code>.age</code> file to decrypt it. The file is processed in 1 MiB chunks that are each authenticated, and the original name is restored. The file never leaves your device.</p>
+        <p class="hint" data-i18n-html="filesHint">Up to 4 GB. To decrypt, pick a <code>.fkey</code> or <code>.age</code> file.</p>
         <label class="drop" id="file-drop">
           <input id="file-in" type="file">
           <span id="file-label" data-i18n="fileDrop">Choose or drop a file</span>
@@ -289,9 +280,9 @@ Frostkey</pre>
           <label id="file-key-label" for="file-key"></label>
           <textarea id="file-key" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" translate="no"></textarea>
           <div id="file-new-key-field">
-            <label class="check"><input id="file-new-key-pq" type="checkbox"> <span data-i18n="newKeyPq">Quantum-safe (opening it takes age 1.3 or newer; the public key is about 2,000 characters long)</span></label>
+            <label class="check"><input id="file-new-key-pq" type="checkbox"> <span data-i18n="newKeyPq">Post-quantum (needs age 1.3; the public key has about 2,000 characters)</span></label>
             <button id="file-new-key" type="button" class="ghost" data-i18n="newKey">Create a key pair</button>
-            <p class="hint" data-i18n="newKeyHint">Adds the public key above and saves the private key as a file. Without that file nobody can open what you encrypt, and anyone who has it can.</p>
+            <p class="hint" data-i18n="newKeyHint">Saves the private key as a file. If you lose it, the files stay locked.</p>
           </div>
         </div>
         <div class="row">
@@ -305,7 +296,7 @@ Frostkey</pre>
 
     <section id="split" class="panel" aria-labelledby="h-split" tabindex="-1" hidden>
       <h2 id="h-split" data-i18n="splitTitle">Split a key or password</h2>
-      <p class="hint" data-i18n="splitHint">Makes parts to give to people you trust or to keep in different places. You choose how many of them are needed to open the secret. Fewer parts than that do not open it, and losing one part does no harm if enough are left.</p>
+      <p class="hint" data-i18n="splitHint">Turns a password or key into parts. Any 3 of 5, for example, open it again.</p>
       <textarea id="split-in" aria-label="The secret: a password, or the text of a private key file" data-i18n-aria-label="splitSecret" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" translate="no" data-i18n-placeholder="splitSecret" placeholder="The secret: a password, or the text of a private key file"></textarea>
       <label class="file"><span data-i18n="splitFile">…or open a key file</span> <input id="split-file" type="file"></label>
       <div class="grid2">
@@ -316,7 +307,7 @@ Frostkey</pre>
       <p id="split-status" class="status" role="status"></p>
       <button id="split-print" class="ghost" type="button" hidden data-i18n="splitPrint">Print all, one page per part</button>
       <ol id="split-out" class="parts"></ol>
-      <p class="hint" data-i18n="splitCare">Anyone who collects enough parts can open the secret. Do not keep them all in one place, and try opening it below before you delete the original.</p>
+      <p class="hint" data-i18n="splitCare">Keep the parts in different places. Test them below before you delete the original.</p>
 
       <div class="sub">
         <h3 data-i18n="joinTitle">Put parts together</h3>
@@ -336,11 +327,11 @@ Frostkey</pre>
 
     <section id="jwt" class="panel" aria-labelledby="h-jwt" tabindex="-1" hidden>
       <h2 id="h-jwt" data-i18n="jwtTitle">JWT inspector</h2>
-      <p class="hint" data-i18n="jwtHint">Decodes and audits a token. Until the signature is verified below, never trust what it shows.</p>
+      <p class="hint" data-i18n="jwtHint">Decoding does not check the signature. Do that below.</p>
       <textarea id="jwt-in" rows="4" spellcheck="false" placeholder="eyJhbGciOi…" aria-label="JWT" data-i18n-aria-label="jwtLabel"></textarea>
       <ul id="jwt-warn" class="notes warn"></ul>
       <h3 data-i18n="jwtVerifyTitle">Verify the signature</h3>
-      <p class="hint" data-i18n="jwtVerifyHint">HS256/384/512: the secret. RS, PS, ES and EdDSA: a public key (PEM, PKCS#1 or JWK), a certificate, or a JWKS (the key is picked by kid). Never paste a private key.</p>
+      <p class="hint" data-i18n="jwtVerifyHint">HS: the secret. RS, PS, ES, EdDSA: public key (PEM, PKCS#1, JWK), certificate or JWKS. Not the private key.</p>
       <textarea id="jwt-key" rows="3" spellcheck="false" autocomplete="off" placeholder="-----BEGIN PUBLIC KEY----- / secret" aria-label="Secret or public key" data-i18n-aria-label="jwtKeyLabel"></textarea>
       <div class="grid2">
         <input id="jwt-iss" type="text" autocomplete="off" spellcheck="false" placeholder="Expected issuer (iss), optional" data-i18n-placeholder="jwtIss" aria-label="Expected issuer (iss), optional" data-i18n-aria-label="jwtIss">
@@ -358,19 +349,19 @@ Frostkey</pre>
 
     <section id="key" class="panel" aria-labelledby="h-key" tabindex="-1" hidden>
       <h2 id="h-key" data-i18n="keyTitle">Public key check</h2>
-      <p class="hint" data-i18n="keyHint">Shows what a public key is and looks for known mistakes: RSA keys that are too short, have a bad exponent, the ROCA flaw or a modulus that is easy to factor, points that are not on their curve, and an algorithm or use that does not fit. Never paste a private key.</p>
+      <p class="hint" data-i18n="keyHint">Type, fingerprint and known weaknesses, such as short RSA keys and ROCA. Do not paste a private key.</p>
       <textarea id="key-in" rows="6" spellcheck="false" autocomplete="off" translate="no" placeholder="-----BEGIN PUBLIC KEY-----" aria-label="Public key: PEM, certificate, JWK or JWKS" data-i18n-aria-label="keyLabel"></textarea>
       <div class="row">
         <button id="key-btn" data-i18n="keyCheck">Check</button>
         <p id="key-status" class="status" role="status"></p>
       </div>
       <div id="key-out" class="keys"></div>
-      <p class="hint" data-i18n="keyLimits">Passing means that no known problem was found, not that the key is safe: a public key cannot show how its private key was made or who has a copy. Certificates are read only for their key; expiry and issuer are not checked.</p>
+      <p class="hint" data-i18n="keyLimits">No finding does not prove a key safe. Of a certificate, only the key is read, not the expiry or issuer.</p>
     </section>
 
     <section id="qr" class="panel" aria-labelledby="h-qr" tabindex="-1" hidden>
       <h2 id="h-qr" data-i18n="tabQr">QR code</h2>
-      <p class="hint" data-i18n="qrHint">Made on your device. Anyone who sees the code can read it, so do not show a password or private key to a camera you do not trust.</p>
+      <p class="hint" data-i18n="qrHint">Anyone who sees the code can read what is in it.</p>
       <div class="grid2">
         <label class="field"><span data-i18n="qrKind">Content</span><select id="qr-kind">
           <option value="text" data-i18n="qrText">Text or link</option>
@@ -400,7 +391,7 @@ Frostkey</pre>
 
     <section id="random" class="panel" aria-labelledby="h-random" tabindex="-1" hidden>
       <h2 id="h-random" data-i18n="tabRandom">Random keys</h2>
-      <p class="hint" data-i18n="randomHint">From the browser's secure random generator. A UUID is only a name: do not use one as a secret. Version 7 also shows when it was made.</p>
+      <p class="hint" data-i18n="randomHint">Do not use a UUID as a password. Version 7 contains the time.</p>
       <div class="grid2">
         <label class="field"><span data-i18n="randomKind">Kind</span><select id="random-kind">
           <option value="uuid4" data-i18n="randomUuid4">UUID version 4: all random</option>
@@ -419,13 +410,13 @@ Frostkey</pre>
 
     <section id="selftest" class="panel" aria-labelledby="h-selftest" tabindex="-1" hidden>
       <h2 id="h-selftest" data-i18n="stTitle">Self-test</h2>
-      <p class="hint" data-i18n="stHint">Runs the cryptography in this browser against answers published in standards, then damages FrostKey's own encrypted text and files in many ways and expects every copy to be refused. Takes a few seconds and sends nothing.</p>
+      <p class="hint" data-i18n="stHint">Compares this browser's results with the published ones, then checks that damaged files are refused. Takes a few seconds.</p>
       <div class="row">
         <button id="st-btn" data-i18n="stRun">Run the self-test</button>
         <p id="st-status" class="status" role="status"></p>
       </div>
       <div id="st-out" class="selftest"></div>
-      <p class="hint" data-i18n="stLimits">This finds a broken browser or a bad build. It cannot find a dishonest copy of FrostKey, which could show the same ticks; compare the checksums for that.</p>
+      <p class="hint" data-i18n="stLimits">A fake copy of the site could show the same result. Compare the checksums for that.</p>
     </section>
     <!-- spoken only: changes that are visible but have no status line of their own -->
     <p id="announce" class="sr-only" role="status"></p>
@@ -435,7 +426,7 @@ Frostkey</pre>
   </div>
 
   <dialog id="palette" aria-label="Find a tool" data-i18n-aria-label="findTool">
-    <input id="palette-in" type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" aria-label="Find a tool" data-i18n-aria-label="findTool" placeholder="What do you want to do?" data-i18n-placeholder="findPlaceholder">
+    <input id="palette-in" type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" aria-label="Find a tool" data-i18n-aria-label="findTool" placeholder="Name or keyword" data-i18n-placeholder="findPlaceholder">
     <ul id="palette-list" role="listbox" aria-label="Tools" data-i18n-aria-label="allTools"></ul>
     <p id="palette-none" data-i18n="toolsNone" hidden>No tool matches that.</p>
   </dialog>

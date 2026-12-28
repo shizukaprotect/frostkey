@@ -562,7 +562,7 @@ test("Trusted Types: plain strings are refused at HTML sinks, translations still
 
 test("Turkish is chosen automatically for Turkish browsers", async () => {
   const { ctx, page } = await open("", { locale: "tr-TR" });
-  assert.match((await page.textContent("h1"))!, /Gizli kalması/);
+  assert.match((await page.textContent(".lead"))!, /hesap istemez/);
   await ctx.close();
 });
 
@@ -730,7 +730,7 @@ test("two-step code: right at a known time, moves on, and leaves with the page",
   await page.fill("#otp-in", "otpauth://totp/ACME:ada?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=8&issuer=ACME");
   await page.waitForFunction(() => document.getElementById("otp-code")!.textContent === "0708 1804"); // RFC 6238 appendix B
   assert.equal(await page.textContent("#otp-next"), "1405 0471");
-  assert.match((await page.textContent("#otp-status"))!, /ACME, ada/);
+  assert.match((await page.textContent("#otp-status"))!, /^ACME, ada$/);
   assert.equal(await page.isDisabled("#otp-digits"), true, "the link says it all");
   await page.clock.runFor(12_000);
   await page.waitForFunction(() => document.getElementById("otp-code")!.textContent === "1405 0471");
@@ -1216,7 +1216,7 @@ test("a key file is split into part files, and enough of them open it again", as
   assert.equal(await page.locator("#split-needed option").count(), 3, "never more than there are parts");
   await page.selectOption("#split-needed", "2");
   await page.click("#split-btn");
-  assert.match((await page.textContent("#split-status"))!, /^4 parts made\. Any 2 of them/);
+  assert.match((await page.textContent("#split-status"))!, /^4 parts, 2 needed/);
   const files: { name: string; mimeType: string; buffer: Buffer }[] = [];
   for (const i of [3, 1]) {
     const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#split-out li").nth(i).getByRole("button", { name: /^Save/ }).click()]);
