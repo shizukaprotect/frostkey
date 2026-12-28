@@ -3,7 +3,7 @@ import { fromBase32 } from "./base32.ts";
 import { fromBase64Url, strictBase64Url, toHex } from "./bytes.ts";
 
 export type Encoding = "text" | "base64" | "base32" | "hex" | "url";
-export type Tool = "jwt" | "otp" | "key" | "encrypt" | "split" | "sign" | "cert";
+export type Tool = "jwt" | "otp" | "key" | "encrypt" | "split" | "sign" | "cert" | "send";
 export interface Reading {
   kind: Encoding | "time" | "uuid" | Tool;
   bytes?: Uint8Array<ArrayBuffer>;
@@ -81,6 +81,7 @@ function readUuid(s: string): Reading | null {
   return out;
 }
 function readTool(s: string): Tool | null {
+  if (/^(https?:\/\/\S+#send=)?FKS1\.[\w-]+$/.test(s)) return "send";
   if (/^otpauth:\/\//i.test(s)) return "otp";
   if (/^FK[12]\./.test(s)) return "encrypt";
   if (/^frostkey-part-/i.test(s)) return "split";

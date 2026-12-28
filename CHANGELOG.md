@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.25.0] — 2026-12-28
+
+### Added
+- **Send to a device.** Files and texts go directly from one device to another in the same network. The devices read each
+  other's QR code; there is no server in between.
+
 ## [1.24.0] — 2026-12-28
 
 ### Added

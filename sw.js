@@ -12,7 +12,7 @@
 // produced instead of being held in memory. If the page aborts, the stream errors and the browser
 // discards the partial download.
 
-const CACHE = "frostkey-v1.24.0";
+const CACHE = "frostkey-v1.25.0";
 const NETWORK_TIMEOUT_MS = 4000;
 const SHELL = [
   "./",
@@ -29,6 +29,10 @@ const SHELL = [
   "dist/qr.js",
   "dist/qr-ui.js",
   "dist/base32.js",
+  "dist/signal.js",
+  "dist/transfer.js",
+  "dist/camera.js",
+  "dist/send-ui.js",
   "dist/audit.js",
   "dist/any.js",
   "dist/any-ui.js",
