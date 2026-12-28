@@ -9,13 +9,14 @@ on:
     paths: [package.json]
   workflow_dispatch:
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   lock:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write       # push the branch with the new lockfile
+      pull-requests: write  # and open a pull request for it
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7

@@ -4,11 +4,15 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7   # a release that was tampered with is usually noticed within days
     commit-message:
       prefix: ci
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7   # a release that was tampered with is usually noticed within days
     commit-message:
       prefix: deps
