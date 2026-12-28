@@ -62,7 +62,7 @@ after(async () => {
 });
 
 /** Every tool; each is a section with its own address. */
-const TOOLS = ["strength", "generate", "passphrase", "encrypt", "split", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
+const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "split", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
 async function go(page: Page, tool: (typeof TOOLS)[number] | "home"): Promise<void> {
   await page.evaluate((id) => { location.hash = id; }, tool);
   await page.waitForSelector(`#${tool}:not([hidden])`);
@@ -724,6 +724,31 @@ test("QR code: text, a Wi-Fi network, saving, and one printed page per part", as
   await ctx.close();
 });
 
+test("two-step code: right at a known time, moves on, and leaves with the page", async () => {
+  const { ctx, page, errors } = await open("#otp");
+  await page.clock.install({ time: new Date(1_111_111_100_000) });
+  await page.fill("#otp-in", "otpauth://totp/ACME:ada?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=8&issuer=ACME");
+  await page.waitForFunction(() => document.getElementById("otp-code")!.textContent === "0708 1804"); // RFC 6238 appendix B
+  assert.equal(await page.textContent("#otp-next"), "1405 0471");
+  assert.match((await page.textContent("#otp-status"))!, /ACME, ada/);
+  assert.equal(await page.isDisabled("#otp-digits"), true, "the link says it all");
+  await page.clock.runFor(12_000);
+  await page.waitForFunction(() => document.getElementById("otp-code")!.textContent === "1405 0471");
+  await page.click("#otp-qr");
+  await page.waitForSelector("#qr:not([hidden])");
+  assert.match(await page.inputValue("#qr-in"), /^otpauth:\/\/totp\/ACME:ada\?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=ACME&digits=8$/);
+  await go(page, "otp");
+  await page.fill("#otp-in", "hello 018");
+  assert.match((await page.textContent("#otp-status"))!, /Base32/);
+  assert.equal(await page.isVisible("#otp-out"), false);
+  assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes("GEZDG"));
+  await page.reload();
+  await page.waitForSelector("html[data-ready]");
+  assert.equal(await page.inputValue("#otp-in"), "");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("random keys: every kind has the right form", async () => {
   const { ctx, page, errors } = await open("#random");
   for (const [kind, form] of Object.entries({ uuid4: /^[0-9a-f-]{14}4[0-9a-f]{3}-[89ab][0-9a-f-]{16}$/, uuid7: /^[0-9a-f-]{14}7[0-9a-f]{3}-[89ab][0-9a-f-]{16}$/, "hex-256": /^[0-9a-f]{64}$/, "base64-512": /^[\w+/]{86}==$/, "base64url-256": /^[\w-]{43}$/ })) {
@@ -1005,6 +1030,9 @@ test("passwords and keys are cleared after 5 minutes in the background", async (
   await page.fill("#jwt-key", "hmac secret");
   await go(page, "key");
   await page.fill("#key-in", "pasted by mistake");
+  await go(page, "otp");
+  await page.click("#otp-show"); // shown as text, it must be cleared all the same
+  await page.fill("#otp-in", "MZXW6YTB");
   await go(page, "split");
   await page.fill("#split-in", "to be split");
   await page.click("#split-btn");
@@ -1023,7 +1051,7 @@ test("passwords and keys are cleared after 5 minutes in the background", async (
   await hide("hidden");
   await page.clock.runFor(5 * 60_000 + 1000);
   assert.equal(await page.locator("#split-out li").count(), 0, "the parts are gone too");
-  for (const id of ["#enc-pw", "#file-pw", "#jwt-key", "#key-in", "#split-in", "#join-in", "#join-out"]) assert.equal(await page.inputValue(id), "", id);
+  for (const id of ["#enc-pw", "#file-pw", "#jwt-key", "#key-in", "#otp-in", "#split-in", "#join-in", "#join-out"]) assert.equal(await page.inputValue(id), "", id);
   assert.match((await page.textContent("#enc-status"))!, /cleared after 5 minutes/);
   assert.deepEqual(errors, []);
   await ctx.close();

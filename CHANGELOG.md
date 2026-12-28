@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.12.0] — 2026-12-28
+
+### Added
+- **Two-step code.** Shows the current and the next code for the secret or `otpauth://` link of a website, makes new secrets
+  and a QR code for an authenticator app. The secret is not saved.
+
 ## [1.11.0] — 2026-12-28
 
 ### Added

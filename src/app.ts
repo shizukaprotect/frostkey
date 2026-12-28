@@ -18,6 +18,7 @@ import { arrangeHome } from "./home.ts";
 import "./palette.ts";
 import "./theme.ts";
 import { printSheets, renderQr, showQr } from "./qr-ui.ts";
+import { labelShow, renderOtp } from "./otp-ui.ts";
 import { renderRandom } from "./random-ui.ts";
 import { t, fmt, translateError, setLang, lang, numberLocale, type Lang } from "./i18n.ts";
 
@@ -75,7 +76,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "hidden") return;
   idleTimer = setTimeout(() => {
     let cleared = false;
-    for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=password], #file-key, #jwt-key, #key-in, #split-in, #join-in, #qr-in, #qr-wifi-pw, #pw-personal")) {
+    for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input[type=password], #otp-in, #file-key, #jwt-key, #key-in, #split-in, #join-in, #qr-in, #qr-wifi-pw, #pw-personal")) {
       if (el.value) { el.value = ""; el.dispatchEvent(new Event("input")); cleared = true; }
     }
     if (cleared) $("enc-status").textContent = t("pwCleared", { min: IDLE_MINUTES });
@@ -1048,6 +1049,8 @@ langButtons.forEach((b) => b.addEventListener("click", () => {
   arrangeHome();
   renderRandom();
   renderQr();
+  renderOtp();
+  labelShow();
   renderSelfTest();
   renderHashes(hashIn.value);
   showLock();

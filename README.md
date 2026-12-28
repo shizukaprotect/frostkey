@@ -36,6 +36,7 @@
 | **Passphrase** | Memorable passphrases like `kar-elma-gemi-yıldız` | About 77 bits by default: 6 words from the [EFF Large Wordlist](https://www.eff.org/dice) (7,772 words) or 7 from the 2,113-word Turkish list, or **your own `.txt` word file**. Pick words yourself; they are not counted as random |
 | **Random keys** | UUIDs and random keys, up to 25 at once | `crypto.getRandomValues`; UUID versions 4 and 7 (RFC 9562), 128 to 512 bits in hex, Base64 or Base64url |
 | **QR code** | Text, links, keys and Wi-Fi networks as a QR code; saves PNG and SVG, prints | ISO/IEC 18004, versions 1 to 40 and all four levels, FrostKey's own code. The parts of a split key can be printed, one page each |
+| **Two-step code** | The codes a website asks for after the password, from its secret or `otpauth://` link | TOTP (RFC 6238) and HOTP (RFC 4226) with the browser's HMAC. The secret is never saved |
 | **Hash** | SHA-1 / 256 / 384 / 512 of text or a file | `crypto.subtle.digest` |
 | **Encrypt** | Password-based encryption of text **and files** up to 4 GB | AES-256-GCM, key from **Argon2id** (19 MiB, 2 passes), files in authenticated 1 MiB chunks. Or **age** files: a password (scrypt) or age key pairs (X25519), ChaCha20-Poly1305 |
 | **Split** | Splits a password or private key into 2-10 parts, of which as many as you choose open it again | A random one-time key shared with Shamir's scheme; the secret locked with it (ChaCha20-Poly1305) travels in every part, so altered or mixed-up parts are refused. Parts are plain text with a checksum |
@@ -182,6 +183,7 @@ src/home.ts             start page, menu, stars, addresses
 src/palette.ts          the window to find a tool
 src/theme.ts            light and dark
 src/qr.ts               QR codes (qr-ui.ts: the tool, and printing)
+src/otp.ts              two-step codes (otp-ui.ts: the tool), base32.ts
 src/random.ts           UUIDs (random-ui.ts: the tool)
 src/core.ts             text encryption, generator, strength, JWT, breach check
 src/keys.ts             reads public keys and looks for known problems
