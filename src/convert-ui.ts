@@ -3,11 +3,10 @@ import { toBase32 } from "./base32.ts";
 import { toBase64, toBase64Url, toHex } from "./bytes.ts";
 import { asText, decode, fileKind, guess, MAX_TEXT, toUrl, type Encoding, type Reading } from "./convert.ts";
 import { lang, t } from "./i18n.ts";
-import { $, copyRow, download, errText, fieldError, setStatus } from "./ui.ts";
+import { $, copyRow, download, errText, fieldError, fillTool, setStatus, TOOL_FIELDS } from "./ui.ts";
 
 const field = $<HTMLTextAreaElement>("conv-in");
 const from = $<HTMLSelectElement>("conv-from");
-const TOOLS = ["jwt", "otp", "key", "encrypt", "split", "sign"];
 let bytes: Uint8Array<ArrayBuffer> | null = null;
 
 function timeRows(time: number): [string, string][] {
@@ -37,7 +36,7 @@ export function renderConvert(): void {
       if (value.length > MAX_TEXT) throw new Error("the text is too long");
       const r: Reading = from.value === "guess" ? guess(value) : { kind: from.value as Encoding, bytes: decode(value, from.value as Encoding) };
       if (from.value === "guess") setStatus("conv-status", t("convLooks", { what: describe(r) }), true);
-      if (TOOLS.includes(r.kind)) {
+      if (r.kind in TOOL_FIELDS) {
         $("conv-tool").setAttribute("href", `#${r.kind}`);
         $("conv-tool").hidden = false;
       }
@@ -63,6 +62,7 @@ export function renderConvert(): void {
 }
 field.addEventListener("input", renderConvert);
 from.addEventListener("change", renderConvert);
+$("conv-tool").addEventListener("click", () => fillTool($("conv-tool").getAttribute("href")!.slice(1), field.value));
 $("conv-next").addEventListener("click", () => {
   field.value = (bytes && asText(bytes)) ?? "";
   from.value = "guess";

@@ -62,7 +62,7 @@ after(async () => {
 });
 
 /** Every tool; each is a section with its own address. */
-const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
+const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "scan", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
 async function go(page: Page, tool: (typeof TOOLS)[number] | "home"): Promise<void> {
   await page.evaluate((id) => { location.hash = id; }, tool);
   await page.waitForSelector(`#${tool}:not([hidden])`);
@@ -837,6 +837,49 @@ test("clean photos: says what was found, and saves a photo that still opens", as
     return [b.width, b.height];
   }, [...clean]);
   assert.deepEqual(size, [40, 20]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("read a QR code: a picture, the camera, and on to the tool for it", async () => {
+  const { ctx, page, errors } = await open("#qr");
+  const picture = async (text: string): Promise<string> => {
+    await go(page, "qr");
+    await page.fill("#qr-in", text);
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#qr-png")]);
+    return (await dl.path())!;
+  };
+  const read = (text: string): Promise<unknown> => page.waitForFunction((want) => (document.getElementById("scan-out") as HTMLTextAreaElement).value === want, text);
+  const secret = "otpauth://totp/a?secret=GEZDGNBVGY3TQOJQ";
+  const buffer = await readFile(await picture(secret));
+  await go(page, "scan");
+  await page.setInputFiles("#scan-file", { name: "a.png", mimeType: "image/png", buffer });
+  await read(secret);
+  await page.click("#scan-tool");
+  await page.waitForSelector("#otp-out:not([hidden])");
+  await go(page, "scan");
+  await page.setInputFiles("#scan-file", { name: "a.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+  await page.waitForFunction(() => /cannot open/.test(document.getElementById("scan-status")!.textContent!));
+
+  // a camera that looks at a page with the code
+  const works = await page.evaluate(async (b64) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 640, height: 480 });
+    if (!canvas.captureStream || !navigator.mediaDevices) return false;
+    const image = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: "image/png" }));
+    const pen = canvas.getContext("2d")!;
+    setInterval(() => { pen.fillStyle = "#889"; pen.fillRect(0, 0, 640, 480); pen.setTransform(0.95, 0.2, -0.2, 0.95, 200, 40); pen.drawImage(image, 0, 0, 320, 320); pen.resetTransform(); }, 50);
+    const stream = canvas.captureStream(20);
+    navigator.mediaDevices.getUserMedia = async () => stream;
+    (window as unknown as { cam: MediaStream }).cam = stream;
+    return true;
+  }, (await readFile(await picture("https://example.com/a"))).toString("base64"));
+  if (works && browser.browserType().name() !== "webkit") { // the test build of WebKit does not play such a stream
+    await go(page, "scan");
+    await page.click("#scan-camera");
+    await read("https://example.com/a");
+    assert.equal(await page.textContent("#scan-status"), "A link to example.com");
+    assert.equal(await page.evaluate(() => (window as unknown as { cam: MediaStream }).cam.getTracks()[0]!.readyState), "ended", "the camera is off again");
+  }
   assert.deepEqual(errors, []);
   await ctx.close();
 });
