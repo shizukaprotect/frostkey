@@ -62,7 +62,7 @@ after(async () => {
 });
 
 /** Every tool; each is a section with its own address. */
-const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "leak", "link", "scan", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
+const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "page", "leak", "link", "scan", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
 async function go(page: Page, tool: (typeof TOOLS)[number] | "home"): Promise<void> {
   await page.evaluate((id) => { location.hash = id; }, tool);
   await page.waitForSelector(`#${tool}:not([hidden])`);
@@ -909,6 +909,43 @@ test("find leaked keys: finds them, and the copy has none", async () => {
   assert.equal(await readFile((await dl.path())!, "utf8"), 'PORT=80\nDB_PASSWORD="[removed]"\nurl=postgres://bob:[removed]@db.host.io/x\n');
   await page.fill("#leak-in", "nothing here, only words");
   await page.waitForFunction(() => document.getElementById("leak-status")!.textContent === "No key found.");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("locked page: opens by itself with the password, and with no other", async () => {
+  const { ctx, page, errors } = await open("#page");
+  await page.click("#page-btn");
+  await page.waitForFunction(() => /write a note/.test(document.getElementById("page-status")!.textContent!));
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await page.fill("#page-note", "gizli not <b>❄</b>");
+  await page.setInputFiles("#page-file", { name: "resim.png", mimeType: "image/png", buffer: png });
+  await page.fill("#page-title", "Ada <i>için</i>");
+  await page.fill("#page-hint", "bilinen yer");
+  await page.fill("#page-pw", "uzun bir parola cümlesi 42");
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), page.click("#page-btn")]);
+  const path = join(tmp, "kilitli.html");
+  await dl.saveAs(path);
+  assert.ok(!(await readFile(path, "utf8")).includes("gizli not"));
+
+  // from the disk, as the other person would open it
+  const other = await ctx.newPage(), seen: string[] = [];
+  other.on("pageerror", (e) => seen.push(e.message));
+  other.on("console", (m) => { if (m.type() === "error") seen.push(m.text()); });
+  await other.goto(`file://${path}`);
+  assert.equal(await other.textContent("h1"), "Ada <i>için</i>");
+  await other.fill("#p", "uzun bir parola cümlesi 43");
+  await other.click("#b");
+  await other.waitForFunction(() => /Wrong password/.test(document.getElementById("s")!.textContent!), null, { timeout: 60_000 });
+  await other.fill("#p", "uzun bir parola cümlesi 42");
+  await other.click("#b");
+  await other.waitForSelector("#n:not([hidden])", { timeout: 60_000 });
+  assert.equal(await other.textContent("#n"), "gizli not <b>❄</b>");
+  await other.waitForFunction(() => document.querySelector("img")!.naturalWidth === 1);
+  const [saved] = await Promise.all([other.waitForEvent("download"), other.click("#l")]);
+  assert.equal(saved.suggestedFilename(), "resim.png");
+  assert.deepEqual(await readFile((await saved.path())!), png);
+  assert.deepEqual(seen, []);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
