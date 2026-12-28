@@ -1,16 +1,24 @@
-// The start page: every tool as a card, in groups, with a search and stars for the ones used most.
-// Each tool is a section with its own address (#jwt), so links, bookmarks and the Back button work.
-import { fold, siteTitle, t } from "./i18n.ts";
-import { $, announce } from "./ui.ts";
+// The shell around the tools: the start page with its cards and stars, the menu at the side, and the
+// addresses. Each tool is a section with its own address (#jwt), so links, bookmarks and the Back
+// button work. The cards in index.html are the only list of tools; the menu is made from them.
+import { siteTitle, t } from "./i18n.ts";
+import { $ } from "./ui.ts";
 
 const STARS = "frostkey.stars";
 const HOME = "home";
-const search = $<HTMLInputElement>("tool-search");
-const favourites = $("tools-starred");
+const starred = $("tools-starred");
 const cards = [...document.querySelectorAll<HTMLElement>("#home [data-tool]")];
 /** Where each card belongs when it has no star. */
 const places = new Map(cards.map((card) => [card, card.parentElement!]));
 const nameOf = (card: HTMLElement): string => card.querySelector("b")!.textContent ?? "";
+const groupOf = (card: HTMLElement): string => places.get(card)!.closest(".group")!.querySelector("h2")!.textContent ?? "";
+
+export interface Tool { id: string; name: string; about: string; group: string; words: string; icon: Element }
+/** Every tool in the language of the page. */
+export const tools = (): Tool[] => cards.map((card) => ({
+  id: card.dataset["tool"]!, name: nameOf(card), about: card.querySelector("a > span")!.textContent ?? "",
+  group: groupOf(card), words: card.dataset["words"] ?? "", icon: card.querySelector("svg")!,
+}));
 
 function readStars(): Set<string> {
   try {
@@ -19,23 +27,35 @@ function readStars(): Set<string> {
   } catch { /* storage blocked, or not ours */ }
   return new Set();
 }
-let stars = readStars();
+const stars = readStars();
 
-/** Puts every card where it belongs and hides what the search does not find. Also after a change of language. */
+const sections = [...document.querySelectorAll<HTMLElement>("main > section")];
+let open = "";
+
+/** Puts every card where it belongs and writes the menu. Also after a change of language. */
 export function arrangeHome(): void {
-  const wanted = fold(search.value).split(/\s+/).filter(Boolean);
   for (const card of cards) {
-    const starred = stars.has(card.dataset["tool"]!);
-    (starred ? favourites : places.get(card)!).append(card);
+    const on = stars.has(card.dataset["tool"]!);
+    (on ? starred : places.get(card)!).append(card);
     const star = card.querySelector("button")!;
-    star.setAttribute("aria-pressed", String(starred));
+    star.setAttribute("aria-pressed", String(on));
     star.setAttribute("aria-label", t("star", { tool: nameOf(card) }));
-    const text = fold(`${card.textContent} ${card.dataset["words"]}`);
-    card.hidden = !wanted.every((word) => text.includes(word));
   }
-  for (const group of document.querySelectorAll<HTMLElement>("#home .group")) group.hidden = !group.querySelector("[data-tool]:not([hidden])");
-  $("tools-none").hidden = cards.some((card) => !card.hidden);
-  titlePage();
+  for (const group of document.querySelectorAll<HTMLElement>("#home .group")) group.hidden = !group.querySelector("[data-tool]");
+  const groups = new Map<string, Tool[]>();
+  for (const tool of tools()) groups.set(tool.group, [...groups.get(tool.group) ?? [], tool]);
+  $("menu").replaceChildren(...[...groups].flatMap(([group, all]) => {
+    const list = document.createElement("ul");
+    list.append(...all.map((tool) => {
+      const link = Object.assign(document.createElement("a"), { href: `#${tool.id}` });
+      link.append(tool.icon.cloneNode(true), tool.name);
+      const item = document.createElement("li");
+      item.append(link);
+      return item;
+    }));
+    return [Object.assign(document.createElement("p"), { textContent: group }), list];
+  }));
+  markPage();
 }
 for (const card of cards) {
   const star = card.querySelector("button")!;
@@ -47,46 +67,53 @@ for (const card of cards) {
     star.focus(); // the card moved to another group
   });
 }
-const found = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("#home [data-tool]:not([hidden])")];
-search.addEventListener("input", () => {
-  arrangeHome();
-  if (search.value) announce(() => t("toolsFound", { n: found().length }));
-});
-search.addEventListener("keydown", (e) => {
-  const first = found()[0];
-  if (e.key === "Enter" && search.value.trim() && first) location.hash = first.dataset["tool"]!;
-});
-document.addEventListener("keydown", (e) => {
-  const at = e.target as HTMLElement;
-  if (e.key !== "/" || e.ctrlKey || e.altKey || e.metaKey || at.closest("input:not([type=checkbox], [type=range], [type=file]), textarea, select")) return;
-  e.preventDefault();
-  location.hash = HOME;
-  show();
-  search.focus();
-});
 
-const sections = [...document.querySelectorAll<HTMLElement>("main > section")];
-let open = "";
-function titlePage(): void {
+function markPage(): void {
   const card = cards.find((c) => c.dataset["tool"] === open);
   document.title = card ? `${nameOf(card)} · FrostKey` : siteTitle();
+  $("crumb").textContent = card ? groupOf(card) : "";
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("#menu a")) {
+    if (link.hash === `#${open}`) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
 }
 /** Shows the section that the address names, or the start page. */
 function show(): void {
   const asked = location.hash.slice(1);
   const next = sections.some((s) => s.id === asked) ? asked : HOME;
+  closeMenu();
   if (next === open) return;
   const before = open;
   open = next;
   for (const s of sections) s.hidden = s.id !== next;
-  $("to-home").hidden = next === HOME;
-  titlePage();
+  $("bar").hidden = next === HOME;
+  markPage();
   if (!before) return; // the page has just been opened: leave the focus and the scrolling to the browser
   scrollTo(0, 0);
   // what was pressed is hidden now; without this the focus would fall back to the page
   const card = next === HOME ? cards.find((c) => c.dataset["tool"] === before) : undefined;
-  (card && !card.hidden ? card.querySelector("a")! : $(next)).focus({ preventScroll: next !== HOME });
+  (card ? card.querySelector("a")! : $(next)).focus({ preventScroll: next !== HOME });
 }
+
+// ---------- the menu on small screens ----------
+const side = $("side"), opener = $("menu-open");
+function closeMenu(): void {
+  if (!side.classList.contains("open")) return;
+  side.classList.remove("open");
+  opener.setAttribute("aria-expanded", "false");
+}
+opener.addEventListener("click", () => {
+  const on = side.classList.toggle("open");
+  opener.setAttribute("aria-expanded", String(on));
+  if (on) side.querySelector("a")!.focus();
+});
+document.addEventListener("click", (e) => { if (!side.contains(e.target as Node) && !opener.contains(e.target as Node)) closeMenu(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !side.classList.contains("open")) return;
+  closeMenu();
+  opener.focus();
+});
+
 addEventListener("hashchange", show);
 arrangeHome();
 show();

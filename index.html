@@ -16,53 +16,65 @@
   <link rel="stylesheet" href="src/style.css">
 </head>
 <body>
-  <svg hidden><symbol id="i-strength" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0M12 17l4-6"/></symbol><symbol id="i-generate" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.500 8.500h.01M15.500 8.500h.01M12 12h.01M8.500 15.500h.01M15.500 15.500h.01"/></symbol><symbol id="i-passphrase" viewBox="0 0 24 24"><path d="M4 7h7M4 12h16M4 17h11M15 7h5"/></symbol><symbol id="i-encrypt" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v2"/></symbol><symbol id="i-split" viewBox="0 0 24 24"><path d="M12 4v5M12 9l-6 6M12 9l6 6M12 9v6"/><circle cx="6" cy="17.500" r="2"/><circle cx="12" cy="17.500" r="2"/><circle cx="18" cy="17.500" r="2"/></symbol><symbol id="i-hash" viewBox="0 0 24 24"><path d="M9.500 4l-2 16M16.500 4l-2 16M5 9h15M4 15h15"/></symbol><symbol id="i-jwt" viewBox="0 0 24 24"><path d="M9 4c-3 0-1 7-5 8 4 1 2 8 5 8M15 4c3 0 1 7 5 8-4 1-2 8-5 8"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M13.500 9.500l2 2"/></symbol><symbol id="i-selftest" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5"/></symbol><symbol id="i-random" viewBox="0 0 24 24"><path d="M4 7h3c5 0 5 10 10 10h3M4 17h3c5 0 5-10 10-10h3M17.500 4.500L20 7l-2.500 2.500M17.500 14.500L20 17l-2.500 2.500"/></symbol></svg>
+  <svg hidden><symbol id="i-strength" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0M12 17l4-6"/></symbol><symbol id="i-generate" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.500 8.500h.01M15.500 8.500h.01M12 12h.01M8.500 15.500h.01M15.500 15.500h.01"/></symbol><symbol id="i-passphrase" viewBox="0 0 24 24"><path d="M4 7h7M4 12h16M4 17h11M15 7h5"/></symbol><symbol id="i-encrypt" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v2"/></symbol><symbol id="i-split" viewBox="0 0 24 24"><path d="M12 4v5M12 9l-6 6M12 9l6 6M12 9v6"/><circle cx="6" cy="17.500" r="2"/><circle cx="12" cy="17.500" r="2"/><circle cx="18" cy="17.500" r="2"/></symbol><symbol id="i-hash" viewBox="0 0 24 24"><path d="M9.500 4l-2 16M16.500 4l-2 16M5 9h15M4 15h15"/></symbol><symbol id="i-jwt" viewBox="0 0 24 24"><path d="M9 4c-3 0-1 7-5 8 4 1 2 8 5 8M15 4c3 0 1 7 5 8-4 1-2 8-5 8"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M13.500 9.500l2 2"/></symbol><symbol id="i-selftest" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5"/></symbol><symbol id="i-random" viewBox="0 0 24 24"><path d="M4 7h3c5 0 5 10 10 10h3M4 17h3c5 0 5-10 10-10h3M17.500 4.500L20 7l-2.500 2.500M17.500 14.500L20 17l-2.500 2.500"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol><symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16" fill="currentColor"/></symbol><symbol id="i-local" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M9 20h6M12 16v4"/></symbol><symbol id="i-offline" viewBox="0 0 24 24"><path d="M4 4l16 16M5 12a10 10 0 0 1 4-2.500M12.500 9a10 10 0 0 1 6.500 3M8.500 15.500a5 5 0 0 1 6 0M12 19h.01"/></symbol><symbol id="i-open" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></symbol></svg>
   <a class="skip" href="#home" data-i18n="allTools">All tools</a>
-  <header class="top"><div class="wrap">
-    <a class="brand" href="#home" translate="no"><img src="icons/favicon.svg" width="30" height="30" alt="">FROST<span>KEY</span></a>
-    <button id="install-btn" class="ghost small" hidden data-i18n="install">Install app</button>
-    <a class="opt" href="https://github.com/shizukaprotect/frostkey">GitHub</a>
-    <div class="lang" role="group" aria-label="Language / Dil" translate="no">
-      <button type="button" data-lang="en" aria-pressed="true">EN</button>
-      <button type="button" data-lang="tr" aria-pressed="false">TR</button>
+  <header class="top">
+    <button id="menu-open" class="plain" type="button" aria-controls="side" aria-expanded="false" aria-label="Menu" data-i18n-aria-label="menu"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
+    <a class="brand" href="#home" translate="no"><img src="icons/favicon.svg" width="26" height="26" alt="">FrostKey</a>
+    <button class="plain" type="button" data-find aria-label="Find a tool" data-i18n-aria-label="findTool"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg></button>
+  </header>
+  <aside id="side" class="side" aria-label="FrostKey">
+    <a class="brand" href="#home" translate="no"><img src="icons/favicon.svg" width="30" height="30" alt="">FrostKey</a>
+    <button class="find" type="button" data-find><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="findTool">Find a tool</span><kbd aria-hidden="true">Ctrl K</kbd></button>
+    <nav id="menu" aria-label="Tools" data-i18n-aria-label="allTools"></nav>
+    <div class="side-foot">
+      <button id="install-btn" class="ghost small" hidden data-i18n="install">Install app</button>
+      <div class="lang" role="group" aria-label="Language / Dil" translate="no">
+        <button type="button" data-lang="en" aria-pressed="true">EN</button>
+        <button type="button" data-lang="tr" aria-pressed="false">TR</button>
+      </div>
+      <button id="theme" class="plain" type="button" aria-label="Light or dark" data-i18n-aria-label="theme"><svg class="i" aria-hidden="true"><use href="#i-theme"/></svg></button>
     </div>
-  </div></header>
-  <nav id="bar" class="wrap" aria-label="FrostKey"><a id="to-home" href="#home" hidden><span aria-hidden="true">‹</span> <span data-i18n="allTools">All tools</span></a></nav>
+  </aside>
 
+  <div class="stage">
+  <nav id="bar" aria-label="Breadcrumb" hidden><a id="to-home" href="#home" data-i18n="allTools">All tools</a><span aria-hidden="true">/</span><span id="crumb"></span></nav>
   <main>
     <section id="home" class="home" aria-labelledby="h-home" tabindex="-1">
       <div class="hero">
         <div>
-          <h1 id="h-home" translate="no">FROST<span>KEY</span></h1>
-          <p class="lead" data-i18n="lead">A toolbox for passwords, encryption and keys. Everything runs on your device.</p>
-          <ul class="pills">
-            <li data-i18n="pillLocal">NOTHING IS UPLOADED</li>
-            <li data-i18n="pillOffline">WORKS OFFLINE</li>
-            <li data-i18n="pillOpen">OPEN SOURCE</li>
-          </ul>
-          <input id="tool-search" type="search" autocomplete="off" spellcheck="false" aria-label="Search the tools" data-i18n-aria-label="toolSearch" placeholder="Search the tools" data-i18n-placeholder="toolSearch">
+          <h1 id="h-home" data-i18n="homeTitle">Tools for what must stay private.</h1>
+          <p class="lead" data-i18n="lead">Passwords, encryption and keys in one place. Every tool runs in your browser, and what you type stays on your device.</p>
+          <div class="choice">
+            <a class="button" href="#encrypt" data-i18n="heroEncrypt">Encrypt something</a>
+            <button class="ghost" type="button" data-find data-i18n="findTool">Find a tool</button>
+          </div>
         </div>
-        <img src="icons/logo.svg" width="380" height="380" alt="">
+        <img src="icons/logo.svg" width="232" height="232" alt="">
       </div>
-      <p id="tools-none" class="hint" data-i18n="toolsNone" hidden>No tool matches that.</p>
+      <ul class="facts">
+        <li><svg class="i" aria-hidden="true"><use href="#i-local"/></svg><span><b data-i18n="factLocal">Nothing is uploaded</b><span data-i18n="factLocalNote">Files and text never leave the device. The optional breach check sends 5 characters of a hash.</span></span></li>
+        <li><svg class="i" aria-hidden="true"><use href="#i-offline"/></svg><span><b data-i18n="factOffline">Works offline</b><span data-i18n="factOfflineNote">After the first visit it needs no connection, and it can be installed as an app.</span></span></li>
+        <li><svg class="i" aria-hidden="true"><use href="#i-open"/></svg><span><b data-i18n="factOpen">Open to inspection</b><span data-i18n="factOpenNote">The source is public, and every release can be rebuilt and compared.</span></span></li>
+      </ul>
       <div class="group starred" hidden><h2 data-i18n="groupStarred">Favourites</h2><ul id="tools-starred" class="tools"></ul></div>
       <div class="group"><h2 data-i18n="groupPasswords">Passwords</h2><ul class="tools">
-        <li data-tool="strength" data-words="password entropy crack breach pwned parola şifre güvenlik sızıntı"><a href="#strength"><svg aria-hidden="true"><use href="#i-strength"/></svg><b data-i18n="tabStrength">Strength</b><span data-i18n="aboutStrength">How long would a password hold out?</span></a><button type="button" class="star" aria-pressed="false"></button></li>
-        <li data-tool="generate" data-words="password random create parola şifre üret oluştur rastgele"><a href="#generate"><svg aria-hidden="true"><use href="#i-generate"/></svg><b data-i18n="tabGenerator">Generator</b><span data-i18n="aboutGenerate">A random, strong password</span></a><button type="button" class="star" aria-pressed="false"></button></li>
-        <li data-tool="passphrase" data-words="words diceware parola şifre kelime"><a href="#passphrase"><svg aria-hidden="true"><use href="#i-passphrase"/></svg><b data-i18n="tabPassphrase">Passphrase</b><span data-i18n="aboutPassphrase">A password made of words, easier to remember</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="strength" data-words="password entropy crack breach pwned parola şifre güvenlik sızıntı"><a href="#strength"><svg class="i" aria-hidden="true"><use href="#i-strength"/></svg><b data-i18n="tabStrength">Strength</b><span data-i18n="aboutStrength">How long would a password hold out?</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="generate" data-words="password random create parola şifre üret oluştur rastgele"><a href="#generate"><svg class="i" aria-hidden="true"><use href="#i-generate"/></svg><b data-i18n="tabGenerator">Generator</b><span data-i18n="aboutGenerate">A random, strong password</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="passphrase" data-words="words diceware parola şifre kelime"><a href="#passphrase"><svg class="i" aria-hidden="true"><use href="#i-passphrase"/></svg><b data-i18n="tabPassphrase">Passphrase</b><span data-i18n="aboutPassphrase">A password made of words, easier to remember</span></a><button type="button" class="star" aria-pressed="false"></button></li>
       </ul></div>
       <div class="group"><h2 data-i18n="groupProtect">Encrypt and share</h2><ul class="tools">
-        <li data-tool="encrypt" data-words="decrypt aes age file secret çöz dosya kilit gizli şifreli"><a href="#encrypt"><svg aria-hidden="true"><use href="#i-encrypt"/></svg><b data-i18n="tabEncrypt">Encrypt</b><span data-i18n="aboutEncrypt">Lock text and files with a password or keys</span></a><button type="button" class="star" aria-pressed="false"></button></li>
-        <li data-tool="split" data-words="shamir secret sharing backup böl yedek parça paylaş"><a href="#split"><svg aria-hidden="true"><use href="#i-split"/></svg><b data-i18n="tabSplit">Split</b><span data-i18n="aboutSplit">Split a key into parts; some of them open it again</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="encrypt" data-words="decrypt aes age file secret çöz dosya kilit gizli şifreli"><a href="#encrypt"><svg class="i" aria-hidden="true"><use href="#i-encrypt"/></svg><b data-i18n="tabEncrypt">Encrypt</b><span data-i18n="aboutEncrypt">Lock text and files with a password or keys</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="split" data-words="shamir secret sharing backup böl yedek parça paylaş"><a href="#split"><svg class="i" aria-hidden="true"><use href="#i-split"/></svg><b data-i18n="tabSplit">Split</b><span data-i18n="aboutSplit">Split a key into parts; some of them open it again</span></a><button type="button" class="star" aria-pressed="false"></button></li>
       </ul></div>
       <div class="group"><h2 data-i18n="groupCheck">Check</h2><ul class="tools">
-        <li data-tool="hash" data-words="sha checksum digest md5 özet sağlama"><a href="#hash"><svg aria-hidden="true"><use href="#i-hash"/></svg><b data-i18n="tabHash">Hash</b><span data-i18n="aboutHash">Fingerprint of a text or file</span></a><button type="button" class="star" aria-pressed="false"></button></li>
-        <li data-tool="jwt" data-words="token json web signature jws imza belirteç"><a href="#jwt"><svg aria-hidden="true"><use href="#i-jwt"/></svg><b translate="no">JWT</b><span data-i18n="aboutJwt">Look inside a token and verify its signature</span></a><button type="button" class="star" aria-pressed="false"></button></li>
-        <li data-tool="key" data-words="rsa ecdsa certificate jwk pem sertifika"><a href="#key"><svg aria-hidden="true"><use href="#i-key"/></svg><b data-i18n="tabKey">Key check</b><span data-i18n="aboutKey">Is a public key sound?</span></a><button type="button" class="star" aria-pressed="false"></button></li>
-        <li data-tool="selftest" data-words="test verify sınama deneme"><a href="#selftest"><svg aria-hidden="true"><use href="#i-selftest"/></svg><b data-i18n="tabSelftest">Self-test</b><span data-i18n="aboutSelftest">Test the cryptography in this browser</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="hash" data-words="sha checksum digest md5 özet sağlama"><a href="#hash"><svg class="i" aria-hidden="true"><use href="#i-hash"/></svg><b data-i18n="tabHash">Hash</b><span data-i18n="aboutHash">Fingerprint of a text or file</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="jwt" data-words="token json web signature jws imza belirteç"><a href="#jwt"><svg class="i" aria-hidden="true"><use href="#i-jwt"/></svg><b translate="no">JWT</b><span data-i18n="aboutJwt">Look inside a token and verify its signature</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="key" data-words="rsa ecdsa certificate jwk pem sertifika"><a href="#key"><svg class="i" aria-hidden="true"><use href="#i-key"/></svg><b data-i18n="tabKey">Key check</b><span data-i18n="aboutKey">Is a public key sound?</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="selftest" data-words="test verify sınama deneme"><a href="#selftest"><svg class="i" aria-hidden="true"><use href="#i-selftest"/></svg><b data-i18n="tabSelftest">Self-test</b><span data-i18n="aboutSelftest">Test the cryptography in this browser</span></a><button type="button" class="star" aria-pressed="false"></button></li>
       </ul></div>
       <div class="group"><h2 data-i18n="groupMake">Create</h2><ul class="tools">
-        <li data-tool="random" data-words="uuid guid token secret bytes api rastgele anahtar kimlik"><a href="#random"><svg aria-hidden="true"><use href="#i-random"/></svg><b data-i18n="tabRandom">Random keys</b><span data-i18n="aboutRandom">UUIDs and random keys</span></a><button type="button" class="star" aria-pressed="false"></button></li>
+        <li data-tool="random" data-words="uuid guid token secret bytes api rastgele anahtar kimlik"><a href="#random"><svg class="i" aria-hidden="true"><use href="#i-random"/></svg><b data-i18n="tabRandom">Random keys</b><span data-i18n="aboutRandom">UUIDs and random keys</span></a><button type="button" class="star" aria-pressed="false"></button></li>
       </ul></div>
     </section>
 
@@ -355,7 +367,14 @@ Frostkey</pre>
     <p id="announce" class="sr-only" role="status"></p>
   </main>
 
-  <footer class="wrap"><span id="version" translate="no">v1.10.0</span> · <a href="SHA256SUMS" data-i18n="checksums">checksums</a> · MIT · <a href="https://github.com/shizukaprotect/frostkey" data-i18n="source">source</a> · <span data-i18n="by">by</span> <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
+  <footer><span id="version" translate="no">v1.10.0</span> · <a href="SHA256SUMS" data-i18n="checksums">checksums</a> · MIT · <a href="https://github.com/shizukaprotect/frostkey" data-i18n="source">source</a> · <span data-i18n="by">by</span> <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
+  </div>
+
+  <dialog id="palette" aria-label="Find a tool" data-i18n-aria-label="findTool">
+    <input id="palette-in" type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" aria-label="Find a tool" data-i18n-aria-label="findTool" placeholder="What do you want to do?" data-i18n-placeholder="findPlaceholder">
+    <ul id="palette-list" role="listbox" aria-label="Tools" data-i18n-aria-label="allTools"></ul>
+    <p id="palette-none" data-i18n="toolsNone" hidden>No tool matches that.</p>
+  </dialog>
   <script type="module" src="dist/boot.js"></script>
   <noscript><p class="frame-notice">FrostKey needs JavaScript. / <span lang="tr">FrostKey JavaScript gerektirir.</span></p></noscript>
 </body>

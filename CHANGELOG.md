@@ -5,12 +5,14 @@
 ## [1.10.0] — 2026-12-28
 
 ### Added
-- **Start page.** Every tool is a card in one of four groups, with a search (press `/`) that ignores accents and Turkish
-  letters, and stars for the ones used most. Every tool has its own address, and the Back button works.
+- **Start page and menu.** Every tool is in a menu at the side and on the start page, in groups, with stars for the ones
+  used most. Every tool has its own address, and the Back button works.
+- **Find a tool** (`Ctrl+K` or `/`): a window that searches names and descriptions, whatever accents or Turkish letters are typed.
+- **Light and dark**, as the system says or by a button.
 - **Random keys.** UUIDs (versions 4 and 7) and 128 to 512 random bits in hex, Base64 or Base64url.
 
 ### Changed
-- **New look,** in the style of the other sites by shizukaprotect. The font, DM Sans, comes with the app (SIL Open Font License).
+- **New interface.** The font, DM Sans, comes with the app (SIL Open Font License).
 - New logo: a snowflake whose arms are the tools of a pocket knife, in the app, its icons and the README.
 
 ## [1.9.0] — 2026-12-28

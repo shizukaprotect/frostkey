@@ -15,6 +15,8 @@ import { useArgon2, useScrypt, useCostGuard, describeKdf } from "./kdf.ts";
 import { scriptURL } from "./trusted.ts";
 import { $, announce, copy, copyRow, download, errText, fieldError, isBusy, setBusy, setStatus } from "./ui.ts";
 import { arrangeHome } from "./home.ts";
+import "./palette.ts";
+import "./theme.ts";
 import { renderRandom } from "./random-ui.ts";
 import { t, fmt, translateError, setLang, lang, numberLocale, type Lang } from "./i18n.ts";
 

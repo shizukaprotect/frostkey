@@ -562,7 +562,7 @@ test("Trusted Types: plain strings are refused at HTML sinks, translations still
 
 test("Turkish is chosen automatically for Turkish browsers", async () => {
   const { ctx, page } = await open("", { locale: "tr-TR" });
-  assert.match((await page.textContent(".lead"))!, /araç kutusu/);
+  assert.match((await page.textContent("h1"))!, /Gizli kalması/);
   await ctx.close();
 });
 
@@ -605,32 +605,91 @@ const listen = (page: Page, id: string): Promise<void> => page.evaluate((i) => {
 }, id);
 const heard = (page: Page, id: string): Promise<string[]> => page.evaluate((i) => (window as unknown as Record<string, string[]>)[`__said-${i}`]!, id);
 
-test("start page: search, stars and the Back button", async () => {
+test("start page: stars, the menu, addresses and the Back button", async () => {
   const { ctx, page, errors } = await open("", { locale: "tr-TR" });
-  const found = () => page.locator("#home [data-tool]:not([hidden])").evaluateAll((all) => all.map((c) => (c as HTMLElement).dataset["tool"]));
-  assert.deepEqual([...await found()].sort(), [...TOOLS].sort(), "every section has a card, and every card a section");
-  await page.fill("#tool-search", "SIFRE URET"); // typed without Turkish letters
-  assert.deepEqual(await found(), ["generate"]);
-  await page.press("#tool-search", "Enter");
+  const cards = () => page.locator("#home [data-tool]").evaluateAll((all) => all.map((c) => (c as HTMLElement).dataset["tool"]));
+  const menu = await page.locator("#menu a").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).hash.slice(1)));
+  assert.deepEqual([...await cards()].sort(), [...TOOLS].sort(), "every section has a card, and every card a section");
+  assert.deepEqual([...menu].sort(), [...TOOLS].sort());
+  await page.click("#home [data-tool=generate] a");
   await page.waitForSelector("#generate:not([hidden])");
   assert.equal(await focused(page), "generate");
   assert.equal(await page.title(), "Şifre üretici · FrostKey");
+  assert.equal(await page.textContent("#menu [aria-current=page]"), "Şifre üretici");
+  assert.equal(await page.textContent("#crumb"), "Parolalar");
   await page.goBack();
   await page.waitForSelector("#home:not([hidden])");
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("href")), "#generate", "back where one came from");
-  await page.fill("#tool-search", "zzz");
-  assert.ok(await page.isVisible("#tools-none"));
-  await page.fill("#tool-search", "");
-  await page.click("[data-tool=split] .star");
-  assert.equal((await found())[0], "split");
+  await page.click("#home [data-tool=split] .star");
+  assert.equal((await cards())[0], "split");
   await page.reload();
   await page.waitForSelector("html[data-ready]");
-  assert.equal((await found())[0], "split", "stars are remembered");
-  await go(page, "jwt");
-  await page.keyboard.press("/");
-  assert.equal(await focused(page), "tool-search");
+  assert.equal((await cards())[0], "split", "stars are remembered");
   await page.goto(`${base}#no-such-tool`);
   assert.ok(await page.isVisible("#home"));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("find a tool: with the keyboard, without Turkish letters, from anywhere", async () => {
+  const { ctx, page, errors } = await open("#jwt", { locale: "tr-TR" });
+  const names = () => page.locator("#palette-list b").allTextContents();
+  await page.keyboard.press("Control+k");
+  assert.equal(await focused(page), "palette-in");
+  assert.equal((await names()).length, TOOLS.length);
+  await page.keyboard.type("SIFRE URET");
+  assert.deepEqual(await names(), ["Şifre üretici"]);
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("#generate:not([hidden])");
+  assert.equal(await page.isVisible("#palette"), false);
+  await page.keyboard.press("/");
+  await page.keyboard.type("dosya");
+  assert.equal(await page.getAttribute("#palette-in", "aria-activedescendant"), await page.getAttribute("#palette-list [aria-selected=true]", "id"));
+  const [, second] = await page.locator("#palette-list li").evaluateAll((all) => all.map((li) => li.id.replace("find-", "")));
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(`#${second}:not([hidden])`);
+  await page.click(".find");
+  await page.keyboard.type("zzz");
+  assert.ok(await page.isVisible("#palette-none"));
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape"); // a search field may take the first one to empty itself
+  assert.equal(await page.isVisible("#palette"), false);
+  await go(page, "hash");
+  await page.fill("#hash-in", "");
+  await page.locator("#hash-in").pressSequentially("a/b");
+  assert.equal(await page.inputValue("#hash-in"), "a/b", "a slash in a text field is a slash");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("on a phone the menu opens, leads somewhere and closes", async () => {
+  const { ctx, page, errors } = await open("", { viewport: { width: 390, height: 780 } });
+  assert.equal(await page.isVisible("#menu"), false);
+  await page.click("#menu-open");
+  await page.waitForSelector("#menu a >> visible=true");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => getComputedStyle(document.getElementById("side")!).visibility === "hidden");
+  assert.equal(await focused(page), "menu-open");
+  await page.click("#menu-open");
+  await page.click("#menu a[href='#key']");
+  await page.waitForSelector("#key:not([hidden])");
+  await page.waitForFunction(() => getComputedStyle(document.getElementById("side")!).visibility === "hidden");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("light and dark: follows the system until the button is used", async () => {
+  const { ctx, page, errors } = await open("", { colorScheme: "light" });
+  const theme = () => page.getAttribute("html", "data-theme");
+  assert.equal(await theme(), "light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.waitForFunction(() => document.documentElement.dataset["theme"] === "dark");
+  await page.click("#theme");
+  assert.equal(await theme(), "light");
+  await page.reload();
+  await page.waitForSelector("html[data-ready]");
+  assert.equal(await theme(), "light", "remembered");
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -728,7 +787,7 @@ test("keyboard: every control shows where the focus is", async () => {
     }
     const missing = await page.evaluate((id) => {
       const out: string[] = [];
-      for (const el of document.querySelectorAll<HTMLElement>(`#bar a, #${id} :is(a, button, input, select, textarea, summary)`)) {
+      for (const el of document.querySelectorAll<HTMLElement>(`#side :is(a, button), #bar a, #${id} :is(a, button, input, select, textarea, summary)`)) {
         if (!el.offsetParent || (el as HTMLButtonElement).disabled || (el.closest(".chips") && el.previousElementSibling)) continue;
         const border = getComputedStyle(el).borderColor;
         el.focus();
@@ -856,7 +915,7 @@ test("320 px wide (400% zoom): no sideways scrolling, and nothing to press is un
 
 test("accessibility: every field has a name and text meets WCAG AA contrast", async () => {
   for (const lang of ["en", "tr"] as const) {
-    const { ctx, page, errors } = await open("", { locale: lang === "tr" ? "tr-TR" : "en-US" });
+    const { ctx, page, errors } = await open("", { locale: lang === "tr" ? "tr-TR" : "en-US", colorScheme: lang === "tr" ? "dark" : "light" });
     for (const tab of ["home", ...TOOLS] as const) {
       await go(page, tab);
       if (tab === "passphrase") await page.click("#pp-no").catch(() => {});
@@ -948,7 +1007,7 @@ test("axe-core finds no WCAG A/AA violations", { skip: !axePath && "axe-core is 
     // bypassCSP only lets the test inject axe. WebKit still applies the page's Trusted Types rule to
     // axe's own DOM writes, so this test (about accessibility, not the CSP) gets the page without
     // it; the Trusted Types test above checks the real policy in every engine.
-    const { ctx, page, errors } = await open("", { locale, bypassCSP: true, serviceWorkers: "block" }, (c) => c.route(base, async (route) => {
+    const { ctx, page, errors } = await open("", { locale, colorScheme: locale === "tr-TR" ? "dark" : "light", bypassCSP: true, serviceWorkers: "block" }, (c) => c.route(base, async (route) => {
       const res = await route.fetch();
       await route.fulfill({ response: res, body: (await res.text()).replace("; require-trusted-types-for 'script'; trusted-types frostkey", "") });
     }));

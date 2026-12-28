@@ -24,6 +24,8 @@ const SHELL = [
   "dist/app.js",
   "dist/ui.js",
   "dist/home.js",
+  "dist/palette.js",
+  "dist/theme.js",
   "dist/random.js",
   "dist/random-ui.js",
   "dist/core.js",

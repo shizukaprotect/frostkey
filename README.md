@@ -177,7 +177,9 @@ index.html              UI shell and CSP
 src/boot.ts             frame check, then loads the app
 src/app.ts              DOM wiring of the older tools
 src/ui.ts               helpers that every tool shares
-src/home.ts             start page: cards, search, stars, addresses
+src/home.ts             start page, menu, stars, addresses
+src/palette.ts          the window to find a tool
+src/theme.ts            light and dark
 src/random.ts           UUIDs (random-ui.ts: the tool)
 src/core.ts             text encryption, generator, strength, JWT, breach check
 src/keys.ts             reads public keys and looks for known problems
