@@ -5,7 +5,7 @@ import { scryptSync } from "./kdf.ts";
 
 type Request =
   | { id: number; kind?: "argon2"; password: Uint8Array; salt: Uint8Array; m: number; t: number; p: number }
-  | { id: number; kind: "scrypt"; password: Uint8Array; salt: Uint8Array; logN: number };
+  | { id: number; kind: "scrypt"; password: Uint8Array; salt: Uint8Array; logN: number; length: number };
 type Reply = { id: number; key: Uint8Array } | { id: number; error: string };
 
 const scope = self as unknown as {
@@ -18,7 +18,7 @@ scope.onmessage = (e) => {
   const { id, password, salt } = req;
   try {
     const key = req.kind === "scrypt"
-      ? scryptSync(password, salt, req.logN)
+      ? scryptSync(password, salt, req.logN, req.length)
       : argon2id(password, salt, { t: req.t, m: req.m, p: req.p, dkLen: 32 });
     password.fill(0);
     scope.postMessage({ id, key }, [key.buffer]);

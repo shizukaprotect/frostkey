@@ -62,7 +62,7 @@ after(async () => {
 });
 
 /** Every tool; each is a section with its own address. */
-const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "split", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
+const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
 async function go(page: Page, tool: (typeof TOOLS)[number] | "home"): Promise<void> {
   await page.evaluate((id) => { location.hash = id; }, tool);
   await page.waitForSelector(`#${tool}:not([hidden])`);
@@ -745,6 +745,47 @@ test("two-step code: right at a known time, moves on, and leaves with the page",
   await page.reload();
   await page.waitForSelector("html[data-ready]");
   assert.equal(await page.inputValue("#otp-in"), "");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("sign files: a new key signs, the check finds a changed file", async () => {
+  const { ctx, page, errors } = await open("#sign");
+  const status = (id: string, text: RegExp): Promise<unknown> =>
+    page.waitForFunction(([el, re]) => new RegExp(re!).test(document.getElementById(el!)!.textContent!), [id, text.source], { timeout: 60_000 });
+  await page.click("#signkey-btn");
+  await status("signkey-status", /password is required/);
+  await page.fill("#signkey-pw", "çok gizli");
+  const [saved] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), page.click("#signkey-btn")]);
+  assert.match(saved.suggestedFilename(), /^frostkey-[0-9A-F]{16}\.key$/);
+  const keyPath = join(tmp, "imza.key");
+  await saved.saveAs(keyPath);
+  const publicKey = (await page.textContent("#signkey-rows span"))!;
+  assert.match(publicKey, /^RW/);
+  assert.equal(await page.inputValue("#signkey-pw"), "");
+
+  const file = { name: "sürüm-1.zip", mimeType: "application/zip", buffer: Buffer.alloc(5_000_000, 7) };
+  await page.setInputFiles("#sign-file", file);
+  await page.setInputFiles("#sign-key", keyPath);
+  await page.fill("#sign-pw", "yanlış");
+  await page.click("#sign-btn");
+  await status("sign-status", /wrong password/);
+  await page.fill("#sign-pw", "çok gizli");
+  const [sig] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), page.click("#sign-btn")]);
+  assert.equal(sig.suggestedFilename(), "sürüm-1.zip.minisig");
+  const sigPath = join(tmp, "imza.minisig");
+  await sig.saveAs(sigPath);
+
+  await page.setInputFiles("#check-file", file);
+  await page.setInputFiles("#check-sig", sigPath);
+  await page.fill("#check-key", publicKey);
+  await page.click("#check-btn");
+  await status("check-status", /The signature is right .*file:sürüm-1\.zip/);
+  file.buffer[4_999_999] = 8;
+  await page.setInputFiles("#check-file", file);
+  await page.click("#check-btn");
+  await status("check-status", /does not match/);
+  assert.match((await page.getAttribute("#check-status", "class"))!, /err/);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

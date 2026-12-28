@@ -21,8 +21,8 @@ jobs:
           node-version: 24
       - name: Install
         run: if [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund; fi
-      - name: Install the age CLI (for the interoperability tests)
-        run: sudo apt-get install -y --no-install-recommends age
+      - name: Install age and minisign (for the interoperability tests)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends age minisign
       # Forged tokens, keys and ciphertexts; the commit is fixed so that a change there cannot change our result.
       - name: Fetch the Wycheproof vectors
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

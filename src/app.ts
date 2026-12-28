@@ -19,6 +19,7 @@ import "./palette.ts";
 import "./theme.ts";
 import { printSheets, renderQr, showQr } from "./qr-ui.ts";
 import { labelShow, renderOtp } from "./otp-ui.ts";
+import { renderSign } from "./sign-ui.ts";
 import { renderRandom } from "./random-ui.ts";
 import { t, fmt, translateError, setLang, lang, numberLocale, type Lang } from "./i18n.ts";
 
@@ -59,10 +60,10 @@ try {
     waiting.set(id, { ok, fail });
     worker.postMessage({ id, password: password.slice(), salt: salt.slice(), m: params.m, t: params.t, p: params.p });
   }));
-  useScrypt((password, salt, logN) => new Promise((ok, fail) => {
+  useScrypt((password, salt, logN, length) => new Promise((ok, fail) => {
     const id = nextId++;
     waiting.set(id, { ok, fail });
-    worker.postMessage({ id, kind: "scrypt", password: password.slice(), salt: salt.slice(), logN });
+    worker.postMessage({ id, kind: "scrypt", password: password.slice(), salt: salt.slice(), logN, length });
   }));
 } catch { /* keep the main-thread implementation */ }
 
@@ -1050,6 +1051,7 @@ langButtons.forEach((b) => b.addEventListener("click", () => {
   renderRandom();
   renderQr();
   renderOtp();
+  renderSign();
   labelShow();
   renderSelfTest();
   renderHashes(hashIn.value);

@@ -31,10 +31,10 @@ export function useArgon2(fn: Argon2Fn): void {
 }
 
 // scrypt with r = 8, p = 1 (the parameters age uses). Like Argon2id it can run in a worker.
-export type ScryptFn = (password: Uint8Array, salt: Uint8Array, logN: number) => Promise<Uint8Array>;
-export const scryptSync = (password: Uint8Array, salt: Uint8Array, logN: number): Uint8Array =>
-  scrypt(password, salt, { N: 2 ** logN, r: 8, p: 1, dkLen: 32, maxmem: 128 * 8 * 2 ** logN + 1024 * 1024 });
-let scryptImpl: ScryptFn = async (password, salt, logN) => scryptSync(password, salt, logN);
+export type ScryptFn = (password: Uint8Array, salt: Uint8Array, logN: number, length: number) => Promise<Uint8Array>;
+export const scryptSync = (password: Uint8Array, salt: Uint8Array, logN: number, length = 32): Uint8Array =>
+  scrypt(password, salt, { N: 2 ** logN, r: 8, p: 1, dkLen: length, maxmem: 128 * 8 * 2 ** logN + 1024 * 1024 });
+let scryptImpl: ScryptFn = async (password, salt, logN, length) => scryptSync(password, salt, logN, length);
 export function useScrypt(fn: ScryptFn): void {
   scryptImpl = fn;
 }
@@ -60,10 +60,10 @@ export async function checkCost(k: CostSettings): Promise<void> {
   if (isHeavy(k) && !(await costGuard(k))) throw new Error("cancelled: the key-derivation settings are too heavy");
 }
 
-export async function deriveScrypt(password: string, salt: Uint8Array, logN: number): Promise<Uint8Array> {
+export async function deriveScrypt(password: string, salt: Uint8Array, logN: number, length = 32): Promise<Uint8Array> {
   const pw = new TextEncoder().encode(password);
   try {
-    return new Uint8Array(await scryptImpl(pw, salt, logN));
+    return new Uint8Array(await scryptImpl(pw, salt, logN, length));
   } catch {
     throw new Error("key derivation failed");
   } finally {
