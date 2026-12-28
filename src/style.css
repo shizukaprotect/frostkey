@@ -297,3 +297,9 @@ input[type=file]::file-selector-button:hover { background: var(--raised); }
 .any-name { margin: 0; overflow-wrap: anywhere; }
 .any-name span { color: var(--dim); font-size: 14px; }
 .notes .fine { color: var(--soft); }
+.report { display: grid; gap: 12px; padding: 16px 18px; border: 1px solid var(--seam); border-radius: var(--radius); background: var(--panel); }
+.report p { margin: 0; color: var(--dim); }
+.report b { color: var(--text); font-size: 20px; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.tags button[aria-pressed=true] { border-color: var(--accent); background: var(--wash); }
+.report progress { width: 100%; }

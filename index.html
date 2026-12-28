@@ -347,6 +347,11 @@ Frostkey</pre>
       </div>
       <div id="vault-open" class="ask" hidden>
         <h3 id="vault-name" translate="no"></h3>
+        <div id="vault-report" class="report" hidden>
+          <p><b id="vault-score"></b> <span id="vault-verdict"></span></p>
+          <progress id="vault-bar" max="1" value="0" aria-hidden="true"></progress>
+          <div id="vault-issues" class="tags"></div>
+        </div>
         <div class="row">
           <input id="vault-find" type="text" aria-label="Search" data-i18n-aria-label="vaultFind" placeholder="Search" data-i18n-placeholder="vaultFind" autocomplete="off" spellcheck="false" autocapitalize="off">
           <button id="vault-lock" class="ghost" type="button" data-i18n="vaultLock">Lock</button>
@@ -609,7 +614,7 @@ Frostkey</pre>
     <p id="announce" class="sr-only" role="status"></p>
   </main>
 
-  <footer><span id="version" translate="no">v1.23.0</span> · <a href="SHA256SUMS" data-i18n="checksums">checksums</a> · MIT · <a href="https://github.com/shizukaprotect/frostkey" data-i18n="source">source</a> · <span data-i18n="by">by</span> <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
+  <footer><span id="version" translate="no">v1.24.0</span> · <a href="SHA256SUMS" data-i18n="checksums">checksums</a> · MIT · <a href="https://github.com/shizukaprotect/frostkey" data-i18n="source">source</a> · <span data-i18n="by">by</span> <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
   </div>
 
   <dialog id="palette" aria-label="Find a tool" data-i18n-aria-label="findTool">

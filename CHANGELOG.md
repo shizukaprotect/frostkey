@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.24.0] — 2026-12-28
+
+### Added
+- **Report on a vault.** *Open a vault* counts passwords that are used twice, weak, nearly the same, expired or old, and
+  filters the list by them. Nothing is sent anywhere.
+
 ## [1.23.0] — 2026-12-28
 
 ### Added

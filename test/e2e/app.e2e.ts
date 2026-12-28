@@ -83,7 +83,8 @@ async function open(
   ctx.on("request", (r) => { if (!r.url().startsWith(base) && !r.url().startsWith("blob:") && !r.url().startsWith("data:")) external.push(r.url()); });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  // Firefox reports a request that is cut off because the page moves on; every other error counts
+  page.on("console", (m) => { if (m.type() === "error" && !/A ServiceWorker intercepted the request and encountered an unexpected error/.test(m.text())) errors.push(m.text()); });
   await page.goto(base + path);
   if (!path.startsWith("__")) await page.waitForSelector("html[data-ready]");
   return { ctx, page, errors, external };
@@ -1000,6 +1001,12 @@ test("open a vault: search, show, two-step code, lock", async () => {
     await page.fill("#vault-pw", ["çok", "gizli"].join(" "));
     await page.press("#vault-pw", "Enter");
     await page.waitForSelector("#vault-open:not([hidden])", { timeout: 60_000 });
+    assert.equal(await page.textContent("#vault-count"), "Entries: 5");
+    await page.waitForSelector("#vault-report:not([hidden])");
+    assert.equal(await page.textContent("#vault-score"), "2 of 3");
+    await page.click("#vault-issues [data-issue=weak]");
+    assert.equal(await page.textContent("#vault-count"), "Entries: 1");
+    await page.click("#vault-issues [data-issue=weak]");
     assert.equal(await page.textContent("#vault-count"), "Entries: 5");
     await page.fill("#vault-find", "IS post");
     assert.equal(await page.textContent("#vault-count"), "Entries: 1");
