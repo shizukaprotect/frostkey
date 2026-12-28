@@ -82,7 +82,9 @@ After that it works without a connection.
   [`@noble/hashes`](https://github.com/paulmillr/noble-hashes) (Argon2id, scrypt, HKDF) and
   [`@noble/ciphers`](https://github.com/paulmillr/noble-ciphers) (ChaCha20-Poly1305, for age). They
   are copied into `dist/vendor/` at build time, so the site loads nothing from a CDN. Tests check
-  Argon2id against the RFC 9106 vectors, and age against files made by the age CLI.
+  Argon2id against the RFC 9106 vectors, age against files made by the age CLI, and tokens, keys and
+  ciphers against the attacks collected in [Wycheproof](https://github.com/C2SP/wycheproof), in all three
+  browser engines.
 - **Argon2id** with OWASP settings (19 MiB, 2 passes, 1 lane), in a Web Worker. Parameters are
   stored in every payload and decryption refuses unsafe values, so a crafted file cannot exhaust
   memory.
@@ -155,7 +157,7 @@ findings appear as annotations on the pull request.
 git clone https://github.com/shizukaprotect/frostkey && cd frostkey
 npm ci               # dependencies (Node.js >= 24.12)
 npm start            # builds, then serves on http://localhost:8000
-npm test             # 108 unit tests, straight from the .ts sources
+npm test             # 122 unit tests, straight from the .ts sources
 npm run typecheck
 npx playwright install chromium && npm run test:e2e   # browser tests (BROWSER=firefox|webkit for the others)
 ```

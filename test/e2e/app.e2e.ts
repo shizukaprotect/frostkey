@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { chromium, firefox, webkit, type Browser, type BrowserContext, type Page } from "playwright";
 import { createRequire } from "node:module";
+import { FOLDER, answers, cases, mistakes } from "../helpers/wycheproof.ts";
 
 const ENGINE = (process.env["BROWSER"] ?? "chromium") as "chromium" | "firefox" | "webkit";
 
@@ -1021,5 +1022,21 @@ test("works offline after the first visit", async () => {
   await page.fill("#enc-pw", "pw");
   await page.click("#enc-btn");
   await page.waitForFunction(() => (document.getElementById("enc-out") as HTMLTextAreaElement).value.startsWith("FK2."), null, { timeout: 30_000 });
+  await ctx.close();
+});
+
+test("refuses Wycheproof's forged tokens, keys and ciphertexts in this engine", { skip: FOLDER ? false : "WYCHEPROOF is not set" }, async () => {
+  const { ctx, page, errors } = await open();
+  const at = (path: string) => `${base}dist/${path}`;
+  const all = cases();
+  const got = await page.evaluate(answers, {
+    cases: all,
+    from: {
+      core: at("core.js"), ageKeys: at("age-keys.js"), chacha: at("vendor/noble-ciphers/chacha.js"),
+      hkdf: at("vendor/noble-hashes/hkdf.js"), hmac: at("vendor/noble-hashes/hmac.js"), sha2: at("vendor/noble-hashes/sha2.js"),
+    },
+  });
+  assert.deepEqual(mistakes(all, got), []);
+  assert.deepEqual(errors, []);
   await ctx.close();
 });
