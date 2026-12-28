@@ -6,6 +6,8 @@
 - **age key pairs.** `.age` files can be locked with public keys (`age1…`, one per line) instead of a
   password, and opened with the private key or its key file. *Create a key pair* saves the private key
   as a file that `age` and `rage` read too. SSH keys and age plugins are not supported.
+- **Quantum-safe age keys** (`age1pq1…`), as in age 1.3: X25519 and ML-KEM-768 together. They can be created, locked
+  with and opened. Older age keys stay the default, and the two kinds cannot be mixed in one file.
 - **Key check tab.** Paste a public key (PEM, PKCS#1, certificate, JWK or JWKS) to see its type, size
   and fingerprints (RFC 7638 thumbprint, SHA-256 of the SPKI) and known problems: short RSA keys, bad
   exponents, ROCA, a modulus with a small factor, two equal or very close primes, points that are off

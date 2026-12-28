@@ -47,6 +47,7 @@ privately (see [SECURITY.md](../SECURITY.md)).
 | File format FKF2 | `src/files.ts` | Nonce construction, last-chunk flag, size and chunk-count checks, metadata chunk |
 | age v1 | `src/age.ts` | Header parsing (base64 strictness, stanza rules, MAC), payload chunking, empty last chunk |
 | age keys | `src/age-keys.ts` | Bech32 strictness, refusal of points of tiny order, wrapping of the file key; X25519 itself is Web Crypto's |
+| Quantum-safe age keys | `src/mlkem.ts`, `src/age-keys.ts` (`combine`, `hpke`) | FrostKey's own, unaudited ML-KEM-768: correctness, implicit rejection, no branches on secrets. Whatever is wrong there, X25519 still protects the file, because both secrets go into the key |
 | Key derivation | `src/kdf.ts`, `src/kdf-worker.ts` | Bounds, encoding, worker message handling |
 | Randomness | `src/core.ts` (`generatePassword`), `src/passphrase.ts` | Rejection sampling, no modulo bias |
 | JWT | `src/core.ts` (`verifyJwt`) | Algorithm confusion, strict base64url, which key is picked |
@@ -57,5 +58,5 @@ privately (see [SECURITY.md](../SECURITY.md)).
 
 Test vectors and fixtures: RFC 9106 (Argon2), files made by the age CLI and openssl in
 `test/fixtures/`, cross-checks against an independent Argon2 in `test/reference/`, and systematic damage to every
-format in `test/negative.test.ts`. CI also runs the JWT, X25519, AES-GCM, ChaCha20-Poly1305, HKDF and HMAC code
+format in `test/negative.test.ts`. CI also runs the JWT, X25519, AES-GCM, ChaCha20-Poly1305, HKDF, HMAC and ML-KEM code
 against [Wycheproof](https://github.com/C2SP/wycheproof) in Node, Chromium, Firefox and WebKit.

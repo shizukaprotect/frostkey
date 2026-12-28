@@ -97,6 +97,9 @@ After that it works without a connection.
   that ask for more than 2²⁰ scrypt work (1 GiB) are refused. They can also be locked with age keys:
   each public key (`age1…`) gets its own copy of the file key, and only the private keys open it.
   X25519 is the browser's own. SSH keys and plugins are not supported.
+- **Quantum-safe age keys** (`age1pq1…`, age 1.3 or newer) add ML-KEM-768 to X25519, so a file recorded today stays closed
+  if X25519 falls one day. The ML-KEM code is FrostKey's own (`src/mlkem.ts`) and nobody has audited it; it is checked
+  against [Wycheproof](https://github.com/C2SP/wycheproof), the age specification and the age CLI. If it were wrong, X25519 would still protect the file.
 - **JWT verification** refuses `alg: none`, checking an HS token against a public key (algorithm
   confusion), pasted private keys, tokens that are not strict base64url, Ed25519 keys of tiny order,
   and JWKs whose `use`, `alg` or `key_ops` does not fit. A valid signature comes with a warning if
@@ -157,7 +160,7 @@ findings appear as annotations on the pull request.
 git clone https://github.com/shizukaprotect/frostkey && cd frostkey
 npm ci               # dependencies (Node.js >= 24.12)
 npm start            # builds, then serves on http://localhost:8000
-npm test             # 122 unit tests, straight from the .ts sources
+npm test             # 131 unit tests, straight from the .ts sources
 npm run typecheck
 npx playwright install chromium && npm run test:e2e   # browser tests (BROWSER=firefox|webkit for the others)
 ```
@@ -176,7 +179,8 @@ src/selftest.ts         the self-test, loaded on first use
 src/strength.ts         pattern-based strength estimate
 src/files.ts            streaming file encryption (FKF2) and legacy FKF1
 src/age.ts              age v1 files
-src/age-keys.ts         age key pairs (X25519, Bech32)
+src/age-keys.ts         age key pairs (X25519, X-Wing, Bech32)
+src/mlkem.ts            ML-KEM-768 for quantum-safe age keys
 src/kdf.ts              Argon2id / scrypt / PBKDF2 key derivation
 src/kdf-worker.ts       runs Argon2id and scrypt in a Web Worker
 src/passphrase.ts       passphrases and word-list parsing

@@ -224,6 +224,7 @@ Frostkey</pre>
           <label id="file-key-label" for="file-key"></label>
           <textarea id="file-key" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" translate="no"></textarea>
           <div id="file-new-key-field">
+            <label class="check"><input id="file-new-key-pq" type="checkbox"> <span data-i18n="newKeyPq">Quantum-safe (opening it takes age 1.3 or newer; the public key is about 2,000 characters long)</span></label>
             <button id="file-new-key" type="button" class="ghost" data-i18n="newKey">Create a key pair</button>
             <p class="hint" data-i18n="newKeyHint">Adds the public key above and saves the private key as a file. Without that file nobody can open what you encrypt, and anyone who has it can.</p>
           </div>

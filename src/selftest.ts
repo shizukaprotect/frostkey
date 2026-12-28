@@ -18,7 +18,7 @@ import { decryptText, digest, encryptText, verifyJws, HASHES } from "./core.ts";
 import { deriveArgon2, deriveScrypt, type Kdf } from "./kdf.ts";
 import { bytesSource, encryptStream, openEncrypted } from "./files.ts";
 import { constantTimeEqual, encryptAge, openAge } from "./age.ts";
-import { x25519 } from "./age-keys.ts";
+import { ageKeyPair, x25519 } from "./age-keys.ts";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 const utf8 = (s: string): Bytes => new TextEncoder().encode(s);
@@ -242,6 +242,11 @@ const primitives: Omit<SelfCheck, "group">[] = [
     const bob = hex("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f");
     same("shared secret", await x25519(alice, bob), "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742");
     await refused("a point of tiny order", () => x25519(alice, new Uint8Array(32)), /^the age key is broken/);
+  } },
+  // the public key that the age specification gives for its example, as a hash: it has 1,959 characters
+  { name: "ML-KEM-768 + X25519", source: "age-encryption.org/v1", run: async () => {
+    const { recipient } = await ageKeyPair(hex("31bda90fbf9fccdde5cfc0ed5a0378c5ea67ea193d7938b03b8c5dabb9a67de3"), true);
+    same("public key", sha256(utf8(recipient)), "a091dd7e0ee9d62b75173dcc98441a0424baa941e66a8776e570a4ae60ff61ea");
   } },
 ];
 

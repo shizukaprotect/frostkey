@@ -6,12 +6,12 @@ import { join } from "node:path";
 
 export const FOLDER = process.env["WYCHEPROOF"];
 
-export type Kind = "jws" | "x25519" | "aes-gcm" | "chacha20-poly1305" | "hkdf" | "hmac";
+export type Kind = "jws" | "x25519" | "aes-gcm" | "chacha20-poly1305" | "hkdf" | "hmac" | "ml-kem";
 /** Answers: "ok" (accepted, and the bytes are right), "weak" (accepted with a warning about the key), "wrong", "refused". */
 export type Answer = "ok" | "weak" | "wrong" | "refused";
 export interface Case { id: string; kind: Kind; in: Record<string, string>; want: Answer }
 /** Where to load FrostKey's modules from. */
-export type Modules = Record<"core" | "ageKeys" | "chacha" | "hkdf" | "hmac" | "sha2", string>;
+export type Modules = Record<"core" | "ageKeys" | "mlkem" | "chacha" | "hkdf" | "hmac" | "sha2", string>;
 
 interface Vector { tcId: number; comment: string; result: "valid" | "invalid" | "acceptable"; [field: string]: unknown }
 interface Group { tests: Vector[]; [field: string]: unknown }
@@ -71,13 +71,15 @@ export function cases(): Case[] {
     ...collect("chacha20-poly1305", "chacha20_poly1305", (t, g) => g["ivSize"] === 96 ? aead(t) : null),
     ...collect("hkdf", "hkdf_sha256", (t) => ({ ikm: t["ikm"], salt: t["salt"], info: t["info"], size: String(t["size"]), out: t["okm"] })),
     ...collect("hmac", "hmac_sha256", (t, g) => g["tagSize"] === 256 ? { key: t["key"], msg: t["msg"], tag: t["tag"] } : null),
+    ...collect("ml-kem", "mlkem_768", (t) => ({ seed: t["seed"], ek: t["ek"] ?? "", c: t["c"], out: t["K"] })),
+    ...collect("ml-kem", "mlkem_768_encaps", (t) => ({ ek: t["ek"], m: t["m"], c: t["c"], out: t["K"] })),
   ];
 }
 
 /** Runs in Node or, passed to page.evaluate, in a page: it may use nothing from outside itself. */
 export async function answers({ cases, from }: { cases: Case[]; from: Modules }): Promise<Answer[]> {
-  const [core, ageKeys, chacha, hkdf, hmac, sha2] = await Promise.all(
-    [from.core, from.ageKeys, from.chacha, from.hkdf, from.hmac, from.sha2].map((url) => import(url)));
+  const [core, ageKeys, mlkem, chacha, hkdf, hmac, sha2] = await Promise.all(
+    [from.core, from.ageKeys, from.mlkem, from.chacha, from.hkdf, from.hmac, from.sha2].map((url) => import(url)));
   const bytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (b) => parseInt(b, 16));
   const same = (got: ArrayBuffer | Uint8Array, hex: string): Answer =>
     [...new Uint8Array(got)].map((b) => b.toString(16).padStart(2, "0")).join("") === hex ? "ok" : "wrong";
@@ -102,6 +104,14 @@ export async function answers({ cases, from }: { cases: Case[]; from: Modules })
         return opened === "ok" ? same(cipher().encrypt(b("msg")), x["ct"]!) : opened;
       }
       case "hkdf": return same(hkdf.hkdf(sha2.sha256, b("ikm"), b("salt"), b("info"), Number(x["size"])), x["out"]!);
+      case "ml-kem": {
+        if (x["m"] !== undefined) {
+          const { secret, ciphertext } = mlkem.encapsulate(b("ek"), b("m"));
+          return same(ciphertext, x["c"]!) === "ok" ? same(secret, x["out"]!) : "wrong";
+        }
+        const pair = mlkem.keyPair(b("seed"));
+        return x["ek"] && same(pair.publicKey, x["ek"]) !== "ok" ? "wrong" : same(mlkem.decapsulate(pair, b("c")), x["out"]!);
+      }
       case "hmac": return same(hmac.hmac(sha2.sha256, b("key"), b("msg")), x["tag"]!) === "ok" ? "ok" : "refused";
     }
   };

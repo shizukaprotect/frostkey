@@ -7,15 +7,26 @@
 //
 // The wrapping key is HKDF-SHA256(X25519(ephemeral, recipient), salt = ephemeral public key ||
 // recipient, "age-encryption.org/v1/X25519"). X25519 itself is the browser's (Web Crypto).
+//
+// Keys that quantum computers cannot break ("age1pq1…", "AGE-SECRET-KEY-PQ-1…") combine X25519 with
+// ML-KEM-768 (mlkem.ts); a file stays closed as long as one of the two holds. The combination is X-Wing,
+// used through HPKE (RFC 9180) as https://age-encryption.org/v1 defines it:
+//
+//   -> mlkem768x25519 <ML-KEM ciphertext || ephemeral X25519 public key, base64>
+//   <file key, ChaCha20-Poly1305 under the HPKE key and nonce, base64>
 
 import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
-import { hkdf } from "@noble/hashes/hkdf.js";
+import { expand, extract, hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { sha3_256, shake256 } from "@noble/hashes/sha3.js";
 import { concat } from "./bytes.ts";
+import * as mlkem from "./mlkem.ts";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 const PUBLIC = "age";
 const PRIVATE = "age-secret-key-";
+const PQ_PUBLIC = "age1pq";
+const PQ_PRIVATE = "age-secret-key-pq-";
 const INFO = new TextEncoder().encode("age-encryption.org/v1/X25519");
 const MAX_KEYS = 100;
 
@@ -95,15 +106,18 @@ export async function x25519(secret: Uint8Array, point: Uint8Array): Promise<Byt
 
 // ---------- keys as text ----------
 export interface AgeKeyPair { recipient: string; identity: string }
+/** A public or private key; `pq` if it also resists quantum computers. */
+export interface AgeKey { pq: boolean; bytes: Bytes }
 
-export async function newAgeKey(): Promise<AgeKeyPair> {
+export async function newAgeKey(pq = false): Promise<AgeKeyPair> {
   const secret = crypto.getRandomValues(new Uint8Array(32));
-  const pair = await ageKeyPair(secret);
+  const pair = await ageKeyPair(secret, pq);
   secret.fill(0);
   return pair;
 }
 
-export async function ageKeyPair(secret: Uint8Array): Promise<AgeKeyPair> {
+export async function ageKeyPair(secret: Uint8Array, pq = false): Promise<AgeKeyPair> {
+  if (pq) return { recipient: bech32(PQ_PUBLIC, (await xwingKeys(secret)).recipient), identity: bech32(PQ_PRIVATE, secret).toUpperCase() };
   return { recipient: bech32(PUBLIC, await x25519(secret, BASE)), identity: bech32(PRIVATE, secret).toUpperCase() };
 }
 
@@ -113,24 +127,31 @@ export function keyFile(pair: AgeKeyPair, created = new Date()): string {
 }
 
 /** Reads one key per line; empty lines and lines that start with # are skipped, as in age's key files. */
-function parseKeys(text: string, prefix: string, other: string, wrong: string, what: string): Bytes[] {
-  const keys = new Map<string, Bytes>();
+function parseKeys(text: string, kinds: Record<string, (data: Bytes) => AgeKey | null>, others: string[], wrong: string, what: string): AgeKey[] {
+  const keys = new Map<string, AgeKey>();
   text.split(/\r\n|\r|\n/).forEach((raw, i) => {
     const line = raw.trim();
     if (!line || line.startsWith("#")) return;
-    const key = unbech32(line);
-    if (key?.prefix === other) throw new Error(wrong);
-    if (key?.prefix !== prefix || key.data.length !== 32) throw new Error(`line ${i + 1} is not ${what}`);
-    keys.set(line.toLowerCase(), key.data);
+    const read = unbech32(line);
+    if (read && others.includes(read.prefix)) throw new Error(wrong);
+    const key = read && Object.hasOwn(kinds, read.prefix) ? kinds[read.prefix]!(read.data) : null;
+    if (!key) throw new Error(`line ${i + 1} is not ${what}`);
+    keys.set(line.toLowerCase(), key);
   });
   if (keys.size > MAX_KEYS) throw new Error(`more than ${MAX_KEYS} age keys`);
   return [...keys.values()];
 }
 
-export const parseRecipients = (text: string): Bytes[] =>
-  parseKeys(text, PUBLIC, PRIVATE, "that is a private key: encrypting needs the public key (age1…)", "an age public key (age1…)");
-export const parseIdentities = (text: string): Bytes[] =>
-  parseKeys(text, PRIVATE, PUBLIC, "that is a public key: decrypting needs the private key (AGE-SECRET-KEY-1…)", "an age private key (AGE-SECRET-KEY-1…)");
+const short = (pq: boolean) => (bytes: Bytes): AgeKey | null => (bytes.length === 32 ? { pq, bytes } : null);
+const long = (bytes: Bytes): AgeKey | null =>
+  (bytes.length === mlkem.PUBLIC_BYTES + 32 && mlkem.isPublicKey(bytes.subarray(0, mlkem.PUBLIC_BYTES)) ? { pq: true, bytes } : null);
+
+export const parseRecipients = (text: string): AgeKey[] =>
+  parseKeys(text, { [PUBLIC]: short(false), [PQ_PUBLIC]: long }, [PRIVATE, PQ_PRIVATE],
+    "that is a private key: encrypting needs the public key (age1…)", "an age public key (age1…)");
+export const parseIdentities = (text: string): AgeKey[] =>
+  parseKeys(text, { [PRIVATE]: short(false), [PQ_PRIVATE]: short(true) }, [PUBLIC, PQ_PUBLIC],
+    "that is a public key: decrypting needs the private key (AGE-SECRET-KEY-1…)", "an age private key (AGE-SECRET-KEY-1…)");
 
 // ---------- file key ----------
 const wrapKey = (shared: Uint8Array, share: Uint8Array, recipient: Uint8Array): Uint8Array =>
@@ -158,6 +179,67 @@ export async function openFileKey(share: Uint8Array, body: Uint8Array, identity:
   shared.fill(0);
   try {
     return chacha20poly1305(key, new Uint8Array(12)).decrypt(body);
+  } catch {
+    return null;
+  } finally {
+    key.fill(0);
+  }
+}
+
+// ---------- file key, quantum-safe ----------
+const ascii = (text: string): Bytes => Uint8Array.from(text, (c) => c.charCodeAt(0));
+const EMPTY = new Uint8Array(0);
+const XWING_LABEL = ascii("\\.//^\\");
+const PQ_INFO = ascii("age-encryption.org/mlkem768x25519");
+export const PQ_SHARE_BYTES = mlkem.CIPHER_BYTES + 32;
+
+async function xwingKeys(identity: Uint8Array): Promise<{ lattice: mlkem.PrivateKey; curve: Bytes; recipient: Bytes }> {
+  const seeds = shake256(identity, { dkLen: 96 });
+  const lattice = mlkem.keyPair(seeds.subarray(0, 64)), curve = Uint8Array.from(seeds.subarray(64));
+  seeds.fill(0);
+  return { lattice, curve, recipient: concat(lattice.publicKey, await x25519(curve, BASE)) };
+}
+
+/** HPKE's key schedule for this one combination: MLKEM768-X25519, HKDF-SHA256, ChaCha20-Poly1305, no PSK. */
+function hpke(shared: Uint8Array): { key: Uint8Array; nonce: Uint8Array } {
+  const suite = concat(ascii("HPKE"), Uint8Array.of(0x64, 0x7a, 0, 1, 0, 3));
+  const label = (name: string, data: Uint8Array): Bytes => concat(ascii("HPKE-v1"), suite, ascii(name), data);
+  const context = concat(Uint8Array.of(0), extract(sha256, label("psk_id_hash", EMPTY), EMPTY), extract(sha256, label("info_hash", PQ_INFO), EMPTY));
+  const secret = extract(sha256, label("secret", EMPTY), shared);
+  const derive = (name: string, length: number): Uint8Array => expand(sha256, secret, concat(Uint8Array.of(0, length), label(name, context)), length);
+  return { key: derive("key", 32), nonce: derive("base_nonce", 12) };
+}
+
+/** Both secrets count, and so do the X25519 values: whoever breaks only one of the two learns nothing. */
+function combine(lattice: Uint8Array, curve: Uint8Array, share: Uint8Array, recipient: Uint8Array): { key: Uint8Array; nonce: Uint8Array } {
+  const shared = sha3_256(concat(lattice, curve, share.subarray(mlkem.CIPHER_BYTES), recipient.subarray(mlkem.PUBLIC_BYTES), XWING_LABEL));
+  lattice.fill(0);
+  curve.fill(0);
+  const out = hpke(shared);
+  shared.fill(0);
+  return out;
+}
+
+export async function sealFileKeyPq(fileKey: Uint8Array, recipient: Uint8Array): Promise<{ share: Bytes; body: Uint8Array }> {
+  const message = crypto.getRandomValues(new Uint8Array(32)), ephemeral = crypto.getRandomValues(new Uint8Array(32));
+  const { secret, ciphertext } = mlkem.encapsulate(recipient.subarray(0, mlkem.PUBLIC_BYTES), message);
+  const share = concat(ciphertext, await x25519(ephemeral, BASE));
+  const { key, nonce } = combine(secret, await x25519(ephemeral, recipient.subarray(mlkem.PUBLIC_BYTES)), share, recipient);
+  message.fill(0);
+  ephemeral.fill(0);
+  const body = chacha20poly1305(key, nonce).encrypt(fileKey);
+  key.fill(0);
+  return { share, body };
+}
+
+/** The file key, or null if the stanza is for another key. */
+export async function openFileKeyPq(share: Uint8Array, body: Uint8Array, identity: Uint8Array): Promise<Uint8Array | null> {
+  const { lattice, curve, recipient } = await xwingKeys(identity);
+  const point = await x25519(curve, share.subarray(mlkem.CIPHER_BYTES)).catch(() => { throw new Error("age header is malformed"); });
+  const { key, nonce } = combine(mlkem.decapsulate(lattice, share.subarray(0, mlkem.CIPHER_BYTES)), point, share, recipient);
+  curve.fill(0);
+  try {
+    return chacha20poly1305(key, nonce).decrypt(body);
   } catch {
     return null;
   } finally {

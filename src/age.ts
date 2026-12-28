@@ -3,7 +3,7 @@
 //
 //   header   "age-encryption.org/v1\n"
 //            "-> scrypt <salt, base64> <log2 N>\n" <wrapped file key, base64>\n
-//            (or one "-> X25519" stanza for each public key)
+//            (or one "-> X25519" or "-> mlkem768x25519" stanza for each public key)
 //            "--- " <HMAC-SHA256 of the header up to "---", base64>\n
 //   payload  nonce (16) | ChaCha20-Poly1305 chunks of 64 KiB plaintext
 //
@@ -19,7 +19,7 @@ import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { deriveScrypt, checkCost } from "./kdf.ts";
 import { concat } from "./bytes.ts";
-import { openFileKey, sealFileKey } from "./age-keys.ts";
+import { openFileKey, openFileKeyPq, PQ_SHARE_BYTES, sealFileKey, sealFileKeyPq, type AgeKey } from "./age-keys.ts";
 import type { ByteSource } from "./files.ts";
 
 const enc = new TextEncoder();
@@ -28,7 +28,7 @@ const MAGIC = enc.encode(VERSION_LINE);
 const CHUNK = 64 * 1024;
 const TAG = 16;
 const NONCE = 16;
-const MAX_HEADER = 64 * 1024;
+const MAX_HEADER = 256 * 1024; // room for 100 quantum-safe keys, 1.6 KB each
 export const AGE_DEFAULT_LOG_N = 18; // what the age CLI uses: 256 MiB, about a second
 export const AGE_MAX_LOG_N = 20; // 1 GiB; refuse files that ask for more
 export const AGE_EXTENSION = ".age";
@@ -84,9 +84,9 @@ function wrap(text: string): string {
 export interface AgeOptions { logN?: number }
 
 /** What locks a file: a passphrase, or the public keys of everyone who may open it. */
-export type AgeLock = string | { recipients: Uint8Array[] };
+export type AgeLock = string | { recipients: AgeKey[] };
 /** What opens a file: a passphrase, or private keys, one of which has to fit. */
-export type AgeSecret = string | { identities: Uint8Array[] };
+export type AgeSecret = string | { identities: AgeKey[] };
 
 async function scryptStanza(fileKey: Uint8Array, password: string, opts: AgeOptions): Promise<string> {
   const logN = opts.logN ?? AGE_DEFAULT_LOG_N;
@@ -102,14 +102,16 @@ async function scryptStanza(fileKey: Uint8Array, password: string, opts: AgeOpti
 export async function* encryptAge(src: ByteSource, lock: AgeLock, opts: AgeOptions = {}): AsyncGenerator<Uint8Array<ArrayBuffer>> {
   if (!lock) throw new Error("password is required");
   if (typeof lock !== "string" && lock.recipients.length === 0) throw new Error("an age public key is required");
+  // whoever breaks X25519 one day would open the file through the older key
+  if (typeof lock !== "string" && new Set(lock.recipients.map((r) => r.pq)).size > 1) throw new Error("quantum-safe and older age keys cannot open the same file");
   const fileKey = rand(16);
   let stanzas = "";
   if (typeof lock === "string") {
     stanzas = await scryptStanza(fileKey, lock, opts);
   } else {
     for (const recipient of lock.recipients) {
-      const { share, body } = await sealFileKey(fileKey, recipient);
-      stanzas += `-> X25519 ${b64(share)}\n${wrap(b64(body))}`;
+      const { share, body } = await (recipient.pq ? sealFileKeyPq : sealFileKey)(fileKey, recipient.bytes);
+      stanzas += `-> ${recipient.pq ? "mlkem768x25519" : "X25519"} ${b64(share)}\n${wrap(b64(body))}`;
     }
   }
   const head = `${VERSION_LINE}${stanzas}---`;
@@ -228,17 +230,18 @@ async function fileKeyFromPassword(stanzas: Stanza[], password: string): Promise
   }
 }
 
-async function fileKeyFromKeys(stanzas: Stanza[], identities: Uint8Array[]): Promise<Uint8Array> {
+async function fileKeyFromKeys(stanzas: Stanza[], identities: AgeKey[]): Promise<Uint8Array> {
   if (stanzas.some((s) => s.args[0] === "scrypt")) throw new Error("this age file is encrypted with a password, not a key");
   // stanzas of other kinds (SSH keys, plugins) are for somebody else
-  const mine = stanzas.filter((s) => s.args[0] === "X25519").map(({ args, body }) => {
-    const share = args.length === 2 ? unb64(args[1]!) : null;
-    if (share?.length !== 32 || body.length !== 32) throw new Error("age header is malformed");
-    return { share, body };
+  const mine = stanzas.filter((s) => s.args[0] === "X25519" || s.args[0] === "mlkem768x25519").map(({ args, body }) => {
+    const pq = args[0] === "mlkem768x25519", share = args.length === 2 ? unb64(args[1]!) : null;
+    if (share?.length !== (pq ? PQ_SHARE_BYTES : 32) || body.length !== 32) throw new Error("age header is malformed");
+    return { pq, share, body };
   });
-  for (const { share, body } of mine) {
+  for (const { pq, share, body } of mine) {
     for (const identity of identities) {
-      const fileKey = await openFileKey(share, body, identity);
+      if (identity.pq !== pq) continue;
+      const fileKey = await (pq ? openFileKeyPq : openFileKey)(share, body, identity.bytes);
       if (fileKey) return fileKey;
     }
   }

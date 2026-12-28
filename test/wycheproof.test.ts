@@ -6,11 +6,11 @@ import { FOLDER, DIFFERENT, answers, cases, load, mistakes, type Kind } from "./
 const skip = FOLDER ? false : "WYCHEPROOF is not set";
 const src = (file: string) => new URL(`../src/${file}`, import.meta.url).href;
 const from = {
-  core: src("core.ts"), ageKeys: src("age-keys.ts"), chacha: "@noble/ciphers/chacha.js",
+  core: src("core.ts"), ageKeys: src("age-keys.ts"), mlkem: src("mlkem.ts"), chacha: "@noble/ciphers/chacha.js",
   hkdf: "@noble/hashes/hkdf.js", hmac: "@noble/hashes/hmac.js", sha2: "@noble/hashes/sha2.js",
 };
 
-for (const kind of ["jws", "x25519", "aes-gcm", "chacha20-poly1305", "hkdf", "hmac"] satisfies Kind[]) {
+for (const kind of ["jws", "x25519", "aes-gcm", "chacha20-poly1305", "hkdf", "hmac", "ml-kem"] satisfies Kind[]) {
   test(`Wycheproof: ${kind}`, { skip }, async (t) => {
     const all = cases().filter((c) => c.kind === kind);
     const accepted = all.filter((c) => c.want === "ok").length;

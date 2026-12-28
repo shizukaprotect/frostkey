@@ -30,6 +30,7 @@ const SHELL = [
   "dist/files.js",
   "dist/age.js",
   "dist/age-keys.js",
+  "dist/mlkem.js",
   "dist/strength.js",
   "dist/trusted.js",
   "dist/kdf-worker.js",
