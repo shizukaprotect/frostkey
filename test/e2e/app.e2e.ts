@@ -62,7 +62,7 @@ after(async () => {
 });
 
 /** Every tool; each is a section with its own address. */
-const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "page", "leak", "link", "scan", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
+const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "cert", "page", "leak", "link", "scan", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
 async function go(page: Page, tool: (typeof TOOLS)[number] | "home"): Promise<void> {
   await page.evaluate((id) => { location.hash = id; }, tool);
   await page.waitForSelector(`#${tool}:not([hidden])`);
@@ -946,6 +946,20 @@ test("locked page: opens by itself with the password, and with no other", async 
   assert.equal(saved.suggestedFilename(), "resim.png");
   assert.deepEqual(await readFile((await saved.path())!), png);
   assert.deepEqual(seen, []);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("read a certificate: a chain, its problems and the host name", async () => {
+  const { ctx, page, errors } = await open("#cert");
+  const { chain } = JSON.parse(await readFile(new URL("../fixtures/certs.json", import.meta.url), "utf8")) as { chain: string };
+  await page.fill("#cert-in", chain);
+  await page.waitForFunction(() => document.querySelectorAll("#cert-out > li").length === 2);
+  assert.match((await page.textContent("#cert-out > li:first-child"))!, /Signature checked with.*FrostKey test root/);
+  await page.fill("#cert-host", "https://a.b.example.org/x");
+  await page.waitForFunction(() => /Not valid for/.test(document.getElementById("cert-out")!.textContent!));
+  await page.fill("#cert-in", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----");
+  await page.waitForFunction(() => /malformed/.test(document.getElementById("cert-status")!.textContent!));
   assert.deepEqual(errors, []);
   await ctx.close();
 });

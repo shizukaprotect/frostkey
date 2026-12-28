@@ -28,9 +28,9 @@ function der(tag: number, ...content: Uint8Array[]): Uint8Array<ArrayBuffer> {
   for (const c of content) { body.set(c, o); o += c.length; }
   return new Uint8Array([tag, ...derLength(body.length), ...body]);
 }
-interface Tlv { tag: number; start: number; end: number }
+export interface Tlv { tag: number; start: number; end: number }
 /** Reads one TLV at `pos`: returns its tag, where its content starts and where it ends. */
-function tlv(buf: Uint8Array, pos: number, limit = buf.length): Tlv {
+export function tlv(buf: Uint8Array, pos: number, limit = buf.length): Tlv {
   if (pos + 2 > limit) throw new Error("the key or certificate is malformed");
   const tag = buf[pos]!;
   let len = buf[pos + 1]!;
@@ -68,7 +68,7 @@ const unhex = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(s.match(/.
 const oid = (s: string): Uint8Array<ArrayBuffer> => der(0x06, unhex(s));
 
 /** An object identifier the way people write it, such as 1.3.101.112. */
-function dotted(id: string): string {
+export function dotted(id: string): string {
   const arcs: number[] = [];
   let arc = 0;
   for (const b of unhex(id)) {
@@ -347,7 +347,7 @@ export interface KeyReport {
 export type KeyResult = KeyReport | { source: KeySource; kid?: string; error: string };
 export const MAX_KEYS = 50;
 
-function parseSpki(buf: Uint8Array): { key: PublicKey; pssOnly: boolean } {
+export function parseSpki(buf: Uint8Array): { key: PublicKey; pssOnly: boolean } {
   const [alg, bits] = pair(buf, 0, buf.length, 0x30, 0x03);
   const algStart = tlv(buf, 0).start;
   const [id, params, ...more] = elements(buf, algStart, alg.end);
@@ -476,7 +476,7 @@ function keyProblems(key: PublicKey, name: string, jwk: Jwk | null, pssOnly: boo
 
 const sha256 = async (data: Uint8Array<ArrayBuffer>): Promise<Uint8Array> => new Uint8Array(await crypto.subtle.digest("SHA-256", data));
 
-async function report(source: KeySource, key: PublicKey, spki: Uint8Array<ArrayBuffer>, jwk: Jwk | null, pssOnly: boolean): Promise<KeyReport> {
+export async function report(source: KeySource, key: PublicKey, spki: Uint8Array<ArrayBuffer>, jwk: Jwk | null, pssOnly: boolean): Promise<KeyReport> {
   const name = key.type === "RSA" ? "RSA" : key.crv;
   return {
     source, name,
