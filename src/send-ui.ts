@@ -84,6 +84,17 @@ function connect(): RTCPeerConnection {
   p.onconnectionstatechange = () => { if (peer === p && p.connectionState === "failed") fail(new Error("the devices do not reach each other")); };
   return p;
 }
+/**
+ * Firefox gives up five seconds after its last news of the other device, which has not even read the answer by then.
+ * An address from the range for documentation (RFC 5737), where nothing lives, counts as news and keeps it waiting.
+ */
+function keepWaiting(p: RTCPeerConnection): void {
+  let n = 0;
+  const timer = setInterval(() => {
+    if (++n > 300 || p.connectionState === "connected" || p.connectionState === "closed" || p.connectionState === "failed") { clearInterval(timer); return; }
+    p.addIceCandidate({ candidate: `candidate:${100 + n} 1 udp ${1000 + n} 192.0.2.1 ${10_000 + n} typ host`, sdpMid: "0" }).catch(() => { /* it was only a reminder */ });
+  }, 2000);
+}
 /** The own half of the handshake, once the browser has found the addresses of this device. */
 async function describe(p: RTCPeerConnection): Promise<string> {
   await p.setLocalDescription();
@@ -122,6 +133,7 @@ export async function enter(text: string): Promise<void> {
     p.ondatachannel = (e) => use(e.channel);
     setStatus("send-status", t("working"), true);
     await p.setRemoteDescription(session);
+    keepWaiting(p);
     const own = await describe(p);
     if (again !== run) return;
     code = own;
