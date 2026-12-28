@@ -19,6 +19,10 @@ export interface VaultEntry {
   otp: string | null;
   expired: boolean;
   binned: boolean;
+  /** Since when it has this password, as far as its history goes back; null if unknown. */
+  since: number | null;
+  /** The password is only a reference to another entry. */
+  linked: boolean;
 }
 export interface Vault { name: string; version: string; entries: VaultEntry[] }
 
@@ -258,11 +262,20 @@ async function readXml(source: string, inner: { kind: number; key: Bytes }, atta
   const bin = /true/i.test(text(meta, "RecycleBinEnabled")) ? text(meta, "RecycleBinUUID") : "";
 
   const entries: VaultEntry[] = [];
+  const passwordOf = (n: Node): string => { const v = child(all(n, "String").find((s) => text(s, "Key") === "Password"), "Value"), data = v && hidden.get(v); return data ? new TextDecoder().decode(data) : v?.text ?? ""; };
+  const changedAt = (n: Node): number => timeOf(text(child(n, "Times"), "LastModificationTime"), version);
+  /** Goes back through the history for as long as the password stays the same. */
+  const sinceWhen = (n: Node): number | null => {
+    const now = passwordOf(n);
+    let since = changedAt(n);
+    for (const old of all(child(n, "History"), "Entry").reverse()) { if (passwordOf(old) !== now) break; since = Math.min(since, changedAt(old)); }
+    return Number.isNaN(since) ? null : since;
+  };
   const read = (n: Node, path: string[], binned: boolean): void => {
     const values = all(n, "String").map((s) => { const v = child(s, "Value"), data = v && hidden.get(v); return { name: text(s, "Key"), value: data ? new TextDecoder().decode(data) : v?.text ?? "", secret: !!data || isOn(v, "ProtectInMemory") }; });
     const get = (name: string): string => values.find((v) => v.name === name)?.value ?? "", times = child(n, "Times");
     entries.push({
-      title: get("Title"), user: get("UserName"), password: get("Password"), url: get("URL"), notes: get("Notes"), path, binned,
+      title: get("Title"), user: get("UserName"), password: get("Password"), url: get("URL"), notes: get("Notes"), path, binned, since: sinceWhen(n), linked: /\{REF:/i.test(get("Password")),
       fields: values.filter((v) => !["Title", "UserName", "Password", "URL", "Notes"].includes(v.name) && v.value),
       files: all(n, "Binary").flatMap((b) => { const v = child(b, "Value"), data = files.get(/\bRef\s*=\s*["'](\d+)["']/.exec(v?.attributes ?? "")?.[1] ?? ""); return data ? [{ name: text(b, "Key"), data }] : []; }),
       otp: otpOf(get, get("Title")), expired: /true/i.test(text(times, "Expires")) && timeOf(text(times, "ExpiryTime"), version) < Date.now(),

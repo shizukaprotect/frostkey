@@ -1,11 +1,13 @@
 // The "Open a vault" tool. The vault is only read, and it is only in the memory of this page: closing it, leaving the
 // page or a few minutes in the background locks it again.
+import { audit, ISSUES, type Audit, type Issue } from "./audit.ts";
 import { fold, t } from "./i18n.ts";
 import { $, copy, download, errText, fillTool, isBusy, setBusy, setStatus } from "./ui.ts";
 import { openVault, type Vault, type VaultEntry } from "./vault.ts";
 
 const button = $("vault-btn"), search = $<HTMLInputElement>("vault-find"), password = $<HTMLInputElement>("vault-pw");
 const SHOWN = 100, IDLE = 5 * 60_000;
+let report: Audit | null = null, only: Issue | null = null;
 let vault: Vault | null = null, timer: ReturnType<typeof setTimeout> | undefined;
 
 const small = (label: string, press: (el: HTMLElement) => void, name = label): HTMLButtonElement => {
@@ -31,7 +33,7 @@ function row(name: string, value: string, secret: boolean): HTMLElement {
 }
 function card(e: VaultEntry): HTMLElement {
   const item = document.createElement("li"), details = document.createElement("details"), summary = document.createElement("summary");
-  const about = [e.user, ...(e.path.length ? [e.path.join(" / ")] : []), ...(e.expired ? [t("vaultExpired")] : []), ...(e.binned ? [t("vaultBinned")] : [])].filter(Boolean).join(" · ");
+  const about = [e.user, ...(e.path.length ? [e.path.join(" / ")] : []), ...(e.expired ? [t("vaultExpired")] : []), ...(e.binned ? [t("vaultBinned")] : []), ...(report?.issues.get(e) ?? []).filter((i) => i !== "expired").map((i) => t(`audit.${i}`).toLowerCase())].filter(Boolean).join(" · ");
   summary.append(Object.assign(document.createElement("b"), { textContent: e.title || t("vaultNoTitle") }), Object.assign(document.createElement("span"), { textContent: about }));
   details.append(summary);
   // written when it is opened, so that closed entries have no secrets in the page
@@ -56,14 +58,40 @@ export function renderVault(): void {
   $("vault-form").hidden = !!vault;
   if (!vault) { $("vault-out").replaceChildren(); $("vault-count").textContent = ""; return; }
   const words = fold(search.value).split(/\s+/).filter(Boolean);
-  const found = vault.entries.filter((e) => { const all = fold([e.title, e.user, e.url, e.notes, ...e.path].join(" ")); return words.every((w) => all.includes(w)); })
+  renderReport();
+  const found = vault.entries.filter((e) => {
+    if (only && !report?.issues.get(e)?.includes(only)) return false;
+    const all = fold([e.title, e.user, e.url, e.notes, ...e.path].join(" ")); return words.every((w) => all.includes(w)); })
     .sort((a, b) => Number(a.binned) - Number(b.binned) || a.title.localeCompare(b.title));
   $("vault-name").textContent = vault.name || "KeePass";
   $("vault-count").textContent = t(found.length > SHOWN ? "vaultMany" : "vaultCount", { n: found.length, shown: SHOWN });
   $("vault-out").replaceChildren(...found.slice(0, SHOWN).map(card));
 }
+function renderReport(): void {
+  const r = report;
+  $("vault-report").hidden = !r?.checked;
+  if (!r) return;
+  $("vault-score").textContent = t("auditScore", { good: r.good, all: r.checked });
+  $("vault-verdict").textContent = t("auditVerdict");
+  $<HTMLProgressElement>("vault-bar").value = r.checked ? r.good / r.checked : 0;
+  $("vault-issues").replaceChildren(...ISSUES.filter((i) => r.count[i]).map((i) => {
+    const b = small(`${t(`audit.${i}`)}: ${r.count[i]}`, () => { only = only === i ? null : i; renderVault(); $("vault-issues").querySelector<HTMLElement>(`[data-issue=${i}]`)?.focus(); });
+    b.dataset["issue"] = i;
+    b.setAttribute("aria-pressed", String(only === i));
+    return b;
+  }), ...(only ? [small(t("auditAll"), () => { only = null; renderVault(); search.focus(); })] : []));
+}
+async function makeReport(of: Vault): Promise<void> {
+  const [en, tr] = await Promise.all([import("./wordlists/en.ts"), import("./wordlists/tr.ts")]);
+  const next = await audit(of.entries, [{ name: "en", words: new Set(en.default) }, { name: "tr", words: new Set(tr.default) }], Date.now(), () => new Promise((ok) => setTimeout(ok, 0)));
+  if (vault !== of) return; // locked meanwhile
+  report = next;
+  renderVault();
+}
 function lock(): void {
   vault = null;
+  report = null;
+  only = null;
   search.value = password.value = "";
   clearTimeout(timer);
   renderVault();
@@ -82,6 +110,7 @@ button.addEventListener("click", async () => {
     $("vault-status").textContent = "";
     renderVault();
     search.focus();
+    void makeReport(vault).catch(() => { /* the vault works without it */ });
   } catch (e) {
     setStatus("vault-status", errText(e instanceof RangeError ? new Error("the vault is damaged") : e), false);
   } finally { setBusy(button, false); }

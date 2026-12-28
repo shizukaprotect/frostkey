@@ -1001,6 +1001,12 @@ test("open a vault: search, show, two-step code, lock", async () => {
     await page.press("#vault-pw", "Enter");
     await page.waitForSelector("#vault-open:not([hidden])", { timeout: 60_000 });
     assert.equal(await page.textContent("#vault-count"), "Entries: 5");
+    await page.waitForSelector("#vault-report:not([hidden])");
+    assert.equal(await page.textContent("#vault-score"), "2 of 3");
+    await page.click("#vault-issues [data-issue=weak]");
+    assert.equal(await page.textContent("#vault-count"), "Entries: 1");
+    await page.click("#vault-issues [data-issue=weak]");
+    assert.equal(await page.textContent("#vault-count"), "Entries: 5");
     await page.fill("#vault-find", "IS post");
     assert.equal(await page.textContent("#vault-count"), "Entries: 1");
     assert.ok(!(await page.textContent("#vault"))!.includes("p2"), "a closed entry has no password in the page");
