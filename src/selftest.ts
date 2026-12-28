@@ -18,6 +18,7 @@ import { decryptText, digest, encryptText, verifyJws, HASHES } from "./core.ts";
 import { deriveArgon2, deriveScrypt, type Kdf } from "./kdf.ts";
 import { bytesSource, encryptStream, openEncrypted } from "./files.ts";
 import { constantTimeEqual, encryptAge, openAge } from "./age.ts";
+import { x25519 } from "./age-keys.ts";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 const utf8 = (s: string): Bytes => new TextEncoder().encode(s);
@@ -236,6 +237,12 @@ const primitives: Omit<SelfCheck, "group">[] = [
   { name: "ES384", source: "RFC 6979 A.2.6", run: p384 },
   { name: "ES512", source: "RFC 7515 A.4", run: () => signature(`eyJhbGciOiJFUzUxMiJ9.UGF5bG9hZA.${ES512.sig}`, { kty: "EC", crv: "P-521", x: ES512.x, y: ES512.y }) },
   { name: "EdDSA (Ed25519)", source: "RFC 8037 A.4", run: ed25519 },
+  { name: "X25519", source: "RFC 7748 §6.1", run: async () => {
+    const alice = hex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
+    const bob = hex("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f");
+    same("shared secret", await x25519(alice, bob), "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742");
+    await refused("a point of tiny order", () => x25519(alice, new Uint8Array(32)), /^the age key is broken/);
+  } },
 ];
 
 // ---------- FrostKey's formats ----------
