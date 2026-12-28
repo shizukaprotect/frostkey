@@ -1,0 +1,49 @@
+{
+  "name": {
+    "message": "FrostKey Paste Guard"
+  },
+  "short": {
+    "message": "Paste Guard"
+  },
+  "about": {
+    "message": "Asks before a password or key that you paste reaches a website or AI chat. Works offline."
+  },
+  "title": {
+    "message": "You are pasting a password or key"
+  },
+  "where": {
+    "message": "$SITE$ has not received it yet. Found:",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "thisPage": {
+    "message": "This page"
+  },
+  "removed": {
+    "message": "[removed]"
+  },
+  "safe": {
+    "message": "Paste without it"
+  },
+  "all": {
+    "message": "Paste as it is"
+  },
+  "none": {
+    "message": "Cancel"
+  },
+  "offHere": {
+    "message": "Paste, and never ask on this website"
+  },
+  "offList": {
+    "message": "Off on these websites"
+  },
+  "offNone": {
+    "message": "None. The guard is on everywhere."
+  },
+  "turnOn": {
+    "message": "Turn on"
+  }
+}
