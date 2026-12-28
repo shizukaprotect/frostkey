@@ -50,30 +50,19 @@
 ## Screenshots
 
 <p align="center">
-  <img src="docs/strength.png" width="760" alt="Strength: Shizuka-Protect-2026! rated fair, 1.4 years, built from a name, a word and a year">
+  <img src="docs/home.png" width="760" alt="The start page: the menu at the side and the tools in groups">
 </p>
 
 <table>
   <tr>
-    <td align="center" width="33%"><img src="docs/passphrase.png" alt="Passphrase in Turkish: seven words from the Turkish list, one picked by hand"></td>
-    <td align="center" width="33%"><img src="docs/files.png" alt="Encrypt: a .fkey file decrypted and verified"></td>
-    <td align="center" width="33%"><img src="docs/jwt.png" alt="JWT: an HS256 token with a valid signature"></td>
+    <td align="center" width="33%"><img src="docs/convert.png" alt="Convert: a text recognised as Base64, with its other encodings"></td>
+    <td align="center" width="33%"><img src="docs/qr.png" alt="QR code of the address of FrostKey"></td>
+    <td align="center" width="33%"><img src="docs/photo.png" alt="Clean photos: place, date and device removed from two photos"></td>
   </tr>
   <tr>
-    <td align="center"><b>Passphrase</b><br><sub>Turkish interface and word list</sub></td>
-    <td align="center"><b>File encryption</b><br><sub>Decrypted and verified</sub></td>
-    <td align="center"><b>JWT</b><br><sub>Signature checked with the secret</sub></td>
-  </tr>
-</table>
-
-<table align="center">
-  <tr>
-    <td align="center"><img src="docs/key.png" width="270" alt="Key check: a 1024-bit RSA public key reported as too short, with its type, size and fingerprints"></td>
-    <td align="center"><img src="docs/selftest.png" width="270" alt="Self-test: all 31 checks passed, with the published source of each answer"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Key check</b><br><sub>A short RSA key, found and explained</sub></td>
-    <td align="center"><b>Self-test</b><br><sub>The cryptography, checked in your browser</sub></td>
+    <td align="center"><b>Convert</b></td>
+    <td align="center"><b>QR code</b></td>
+    <td align="center"><b>Clean photos</b></td>
   </tr>
 </table>
 
