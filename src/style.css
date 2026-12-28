@@ -100,7 +100,7 @@ a { color: var(--ice); }
 .results small { color: var(--dim); font-size: 13px; }
 .results .pass { color: var(--teal); } .results .fail { color: var(--red); } .results .unsupported { color: var(--amber); }
 
-.sub { border-top: 1px solid var(--seam); padding-top: 16px; display: grid; gap: 12px; }
+.sub { border-top: 1px solid var(--seam); padding-top: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .sub h3 { margin: 0; }
 .drop { position: relative; display: grid; place-items: center; min-height: 84px; padding: 14px; text-align: center;
   border: 1px dashed var(--seam); border-radius: 8px; background: var(--bg); color: var(--dim); cursor: pointer; font-size: 14px; word-break: break-all; }
