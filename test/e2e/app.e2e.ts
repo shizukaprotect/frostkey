@@ -535,6 +535,7 @@ test("Turkish interface: switch, translated output, remembered after reload", as
   await page.fill("#pw", "password");
   assert.equal(await page.textContent("#pw-label"), "çok zayıf");
   assert.match((await page.textContent("#pw-notes")) ?? "", /en sık kullanılan/);
+  await page.waitForLoadState("networkidle"); // the word lists: Firefox reports a request that a reload cuts off
   await page.reload();
   await page.waitForSelector("html[data-ready]");
   assert.equal(await page.textContent("#home [data-tool=passphrase] b"), "Parola cümlesi");
