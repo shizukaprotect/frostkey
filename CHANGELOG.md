@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.23.0] — 2026-12-28
+
+### Added
+- **Drop it here.** The start page takes any file or text, says what it is and what is in it (place in a photo, macros in a
+  document, a suspicious link behind a QR code, a leaked key), and offers the tool for it.
+- **Share with FrostKey.** On Android, with FrostKey installed: photos, files, links and texts from the share menu.
+
 ## [1.22.0] — 2026-12-28
 
 ### Added

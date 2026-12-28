@@ -115,8 +115,19 @@ export function copyRow(label: string, value: string, secret = false): HTMLTable
 
 /** Where each tool takes text from another one. */
 export const TOOL_FIELDS: Record<string, string> = { jwt: "jwt-in", otp: "otp-in", key: "key-in", encrypt: "enc-in", split: "join-in", sign: "check-key", link: "link-in", cert: "cert-in" };
+const MORE_FIELDS: Record<string, string> = { convert: "conv-in", leak: "leak-in", qr: "qr-in", hash: "hash-in" };
 export function fillTool(tool: string, text: string): void {
-  const field = $<HTMLInputElement | HTMLTextAreaElement>(TOOL_FIELDS[tool]!);
+  const field = $<HTMLInputElement | HTMLTextAreaElement>((TOOL_FIELDS[tool] ?? MORE_FIELDS[tool])!);
   field.value = text;
   field.dispatchEvent(new Event("input"));
+}
+const FILE_FIELDS: Record<string, string> = {
+  photo: "photo-in", scan: "scan-file", doc: "doc-file", vault: "vault-file", encrypt: "file-in", cert: "cert-file", leak: "leak-file", hash: "hash-file", sign: "check-sig",
+};
+/** Puts a file into the field of a tool, as if it had been picked there. */
+export function giveFile(tool: string, file: File): void {
+  const field = $<HTMLInputElement>(FILE_FIELDS[tool]!), carrier = new DataTransfer();
+  carrier.items.add(file);
+  field.files = carrier.files;
+  field.dispatchEvent(new Event("change"));
 }

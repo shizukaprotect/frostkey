@@ -29,6 +29,9 @@
 
 ## Tools
 
+Drop any file or text on the start page: FrostKey recognises it, says what is in it and offers the right tool. Installed on
+Android, it is also in the share menu.
+
 | Tool | What it does | How |
 |---|---|---|
 | **Strength** | Rates a password, estimates offline crack time, optional breach check | Pattern-based estimate (like zxcvbn): splits the password into the pieces cracking tools guess first (common passwords, dictionary words, names, years, sequences, separators) at 10¹⁰ guesses/s. Optionally knows your own name, birth year or pet, as a targeted attacker would. Breach check: [Have I Been Pwned](https://haveibeenpwned.com/Passwords) with k-anonymity |
@@ -193,6 +196,7 @@ src/page.ts             the locked page (page-ui.ts: the tool)
 src/cert.ts             the certificate reader (cert-ui.ts: the tool)
 src/doc.ts              the document check (doc-ui.ts: the tool), ole.ts and zip.ts: the containers
 src/vault.ts            KeePass vaults (vault-ui.ts: the tool), streams.ts: ChaCha20 and Salsa20
+src/any.ts              the box on the start page (any-ui.ts)
 src/random.ts           UUIDs (random-ui.ts: the tool)
 src/core.ts             text encryption, generator, strength, JWT, breach check
 src/keys.ts             reads public keys and looks for known problems

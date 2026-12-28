@@ -12,7 +12,7 @@
 // produced instead of being held in memory. If the page aborts, the stream errors and the browser
 // discards the partial download.
 
-const CACHE = "frostkey-v1.22.0";
+const CACHE = "frostkey-v1.23.0";
 const NETWORK_TIMEOUT_MS = 4000;
 const SHELL = [
   "./",
@@ -29,6 +29,8 @@ const SHELL = [
   "dist/qr.js",
   "dist/qr-ui.js",
   "dist/base32.js",
+  "dist/any.js",
+  "dist/any-ui.js",
   "dist/vault.js",
   "dist/vault-ui.js",
   "dist/streams.js",
@@ -81,6 +83,10 @@ const SHELL = [
   "icons/icon-512.png",
 ];
 
+// What another app shared waits here for the page that is about to open. Only in memory: it may be private.
+/** @type {Map<string, { files: File[], text: string }>} */
+const shares = new Map();
+
 const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 
 /** @type {Map<string, { name: string, port: MessagePort }>} */
@@ -88,6 +94,11 @@ const downloads = new Map();
 
 sw.addEventListener("message", (event) => {
   const msg = event.data;
+  if (msg && msg.type === "shared" && event.ports[0]) {
+    event.ports[0].postMessage(shares.get(String(msg.id)) ?? null);
+    shares.delete(String(msg.id));
+    return;
+  }
   // "ping" messages need no answer: receiving them keeps the worker alive during a long download
   if (msg && msg.type === "download" && typeof msg.id === "string" && /^[0-9a-f]{32}$/.test(msg.id) && event.ports[0]) {
     const port = event.ports[0];
@@ -140,6 +151,10 @@ sw.addEventListener("activate", (event) => {
 
 sw.addEventListener("fetch", (event) => {
   const req = event.request;
+  if (req.method === "POST" && new URL(req.url).href === new URL("share", sw.registration.scope).href) {
+    event.respondWith(receiveShare(req));
+    return;
+  }
   if (req.method !== "GET" || new URL(req.url).origin !== sw.location.origin) return;
   const dl = /\/dist\/__download\/([0-9a-f]{32})$/.exec(new URL(req.url).pathname);
   if (dl) {
@@ -150,6 +165,21 @@ sw.addEventListener("fetch", (event) => {
   }
   event.respondWith(networkFirst(req).catch(() => fetch(req)));
 });
+
+/** The share menu of Android sends a form here (see share_target in the manifest). @param {Request} req */
+async function receiveShare(req) {
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  try {
+    const form = await req.formData();
+    const text = ["title", "text", "url"].map((name) => form.get(name)).filter((v, i, all) => typeof v === "string" && v && all.indexOf(v) === i).join("\n");
+    const files = /** @type {File[]} */ (form.getAll("files").filter((f) => typeof f !== "string" && f.size));
+    shares.clear();
+    // a title that only repeats the name of the file says nothing
+    shares.set(id, { files, text: files.length ? "" : text });
+    setTimeout(() => shares.delete(id), 60_000);
+  } catch { /* the page says that nothing arrived */ }
+  return Response.redirect(new URL(`./#shared=${id}`, sw.registration.scope).href, 303);
+}
 
 /** @param {Request} req */
 async function networkFirst(req) {

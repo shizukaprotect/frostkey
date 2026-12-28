@@ -12,7 +12,7 @@ let stream: MediaStream | null = null;
 let run = 0; // a newer camera or picture makes older ones stop
 const canvas = document.createElement("canvas");
 
-function pixelsOf(source: CanvasImageSource, width: number, height: number, most: number): Pixels {
+export function pixelsOf(source: CanvasImageSource, width: number, height: number, most: number): Pixels {
   const scale = Math.min(1, most / Math.max(width, height));
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));

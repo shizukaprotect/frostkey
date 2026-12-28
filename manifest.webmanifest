@@ -8,6 +8,17 @@
   "display": "standalone",
   "background_color": "#0c0d12",
   "theme_color": "#0c0d12",
+  "share_target": {
+    "action": "./share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [{ "name": "files", "accept": ["image/*", "application/pdf", "text/*", "application/*", "*/*"] }]
+    }
+  },
   "categories": ["security", "utilities", "developer"],
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

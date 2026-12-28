@@ -48,6 +48,12 @@
           <p class="lead" data-i18n="lead">Password, encryption and key tools. They run in your browser, no account needed.</p>
         </div>
       </div>
+      <div id="any" class="any">
+        <textarea id="any-in" rows="2" aria-label="Drop a file here, or paste a text or link" data-i18n-aria-label="anyIn" placeholder="Drop a file here, or paste a text or link" data-i18n-placeholder="anyIn" spellcheck="false" autocomplete="off" autocapitalize="off" translate="no"></textarea>
+        <label class="file"><span data-i18n="anyHint">FrostKey says what is in it.</span> <input id="any-file" type="file" multiple aria-label="Choose files" data-i18n-aria-label="anyPick"></label>
+        <p id="any-status" class="status"></p>
+        <ol id="any-out" class="parts"></ol>
+      </div>
       <div class="group starred" hidden><h2 data-i18n="groupStarred">Favourites</h2><ul id="tools-starred" class="tools"></ul></div>
       <div class="group"><h2 data-i18n="groupPasswords">Passwords</h2><ul class="tools">
         <li data-tool="strength" data-words="password entropy crack breach pwned parola şifre güvenlik sızıntı"><a href="#strength"><svg class="i" aria-hidden="true"><use href="#i-strength"/></svg><b data-i18n="tabStrength">Strength</b><span data-i18n="aboutStrength">Estimated time to crack, breach check</span></a><button type="button" class="star" aria-pressed="false"></button></li>
@@ -603,7 +609,7 @@ Frostkey</pre>
     <p id="announce" class="sr-only" role="status"></p>
   </main>
 
-  <footer><span id="version" translate="no">v1.22.0</span> · <a href="SHA256SUMS" data-i18n="checksums">checksums</a> · MIT · <a href="https://github.com/shizukaprotect/frostkey" data-i18n="source">source</a> · <span data-i18n="by">by</span> <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
+  <footer><span id="version" translate="no">v1.23.0</span> · <a href="SHA256SUMS" data-i18n="checksums">checksums</a> · MIT · <a href="https://github.com/shizukaprotect/frostkey" data-i18n="source">source</a> · <span data-i18n="by">by</span> <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
   </div>
 
   <dialog id="palette" aria-label="Find a tool" data-i18n-aria-label="findTool">
