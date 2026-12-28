@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.18.0] — 2026-12-28
+
+### Added
+- **Find leaked keys** in a text or file before you share it, with the 251 content rules and the classifier of HushHound,
+  and make a copy with the findings blacked out.
+
 ## [1.17.0] — 2026-12-28
 
 ### Added
