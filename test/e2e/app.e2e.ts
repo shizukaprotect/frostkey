@@ -62,7 +62,7 @@ after(async () => {
 });
 
 /** Every tool; each is a section with its own address. */
-const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "link", "scan", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
+const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "photo", "leak", "link", "scan", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
 async function go(page: Page, tool: (typeof TOOLS)[number] | "home"): Promise<void> {
   await page.evaluate((id) => { location.hash = id; }, tool);
   await page.waitForSelector(`#${tool}:not([hidden])`);
@@ -895,6 +895,21 @@ test("check a link: a message, with the warnings next to each link", async () =>
   assert.equal(await page.textContent("#link-status"), "No link found.");
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
+  await ctx.close();
+});
+
+test("find leaked keys: finds them, and the copy has none", async () => {
+  const { ctx, page, errors } = await open("#leak");
+  const secret = ["Kx7", "vQ2m", "Zt9L", "pR4w", "Yb8N"].join("");
+  await page.setInputFiles("#leak-file", { name: "app.env", mimeType: "text/plain", buffer: Buffer.from(`PORT=80\nDB_PASSWORD="${secret}"\nurl=postgres://bob:${secret}@db.host.io/x\n`) });
+  await page.waitForFunction(() => document.getElementById("leak-status")!.textContent === "Found: 2");
+  assert.ok(!(await page.textContent("#leak-out"))!.includes(secret));
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#leak-download")]);
+  assert.equal(dl.suggestedFilename(), "app-clean.env");
+  assert.equal(await readFile((await dl.path())!, "utf8"), 'PORT=80\nDB_PASSWORD="[removed]"\nurl=postgres://bob:[removed]@db.host.io/x\n');
+  await page.fill("#leak-in", "nothing here, only words");
+  await page.waitForFunction(() => document.getElementById("leak-status")!.textContent === "No key found.");
+  assert.deepEqual(errors, []);
   await ctx.close();
 });
 
