@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.19.0] — 2026-12-28
+
+### Added
+- **Locked page.** Puts a note and a file into one HTML file that opens with a password in any browser, without FrostKey.
+
 ## [1.18.0] — 2026-12-28
 
 ### Added

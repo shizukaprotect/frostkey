@@ -41,6 +41,7 @@
 | **Read a QR code** | From the camera, a picture or a pasted screenshot | Own reader: finds the code at an angle or in shadow and repairs damage (Reed-Solomon). Shows a link and its host, never opens it |
 | **Check a link** | Examines a link, or every link of a message, without opening it | Works offline, so it judges only the address: its real owner, imitations of well-known names, look-alike letters, `@` tricks, invisible characters, links inside links. Makes a copy without tracking tags |
 | **Find leaked keys** | Finds passwords, tokens and private keys in a text or file, and makes a copy without them | The 251 content rules and the classifier of [HushHound](https://github.com/shizukaprotect/hushhound), which also scans Git histories, archives and encoded values |
+| **Locked page** | Puts a note and a file into one HTML file that opens with a password | AES-256-GCM, key from PBKDF2-SHA-256 with 1,000,000 rounds (built into every browser). The page needs no FrostKey and no network, and forbids itself every request |
 | **Hash** | SHA-1 / 256 / 384 / 512 of text or a file | `crypto.subtle.digest` |
 | **Encrypt** | Password-based encryption of text **and files** up to 4 GB | AES-256-GCM, key from **Argon2id** (19 MiB, 2 passes), files in authenticated 1 MiB chunks. Or **age** files: a password (scrypt) or age key pairs (X25519), ChaCha20-Poly1305 |
 | **Sign files** | Signs files and checks signatures, makes key pairs | The format of [minisign](https://jedisct1.github.io/minisign/): Ed25519 (the browser's) over BLAKE2b-512. Private keys are files locked with a password (scrypt, 128 MiB) |
@@ -185,6 +186,7 @@ src/strip.ts            the photo cleaner (photo-ui.ts: the tool)
 src/qr-read.ts          the QR reader (scan-ui.ts: the tool)
 src/link.ts             the link check (link-ui.ts: the tool)
 src/leak.ts             the search for leaked keys (leak-ui.ts: the tool), rules and classifier from HushHound
+src/page.ts             the locked page (page-ui.ts: the tool)
 src/random.ts           UUIDs (random-ui.ts: the tool)
 src/core.ts             text encryption, generator, strength, JWT, breach check
 src/keys.ts             reads public keys and looks for known problems
