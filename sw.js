@@ -38,6 +38,7 @@ const SHELL = [
   "dist/wordlists/en.js",
   "dist/wordlists/tr.js",
   "manifest.webmanifest",
+  "icons/favicon.svg",
   "icons/icon-192.png",
   "icons/icon-512.png",
 ];
