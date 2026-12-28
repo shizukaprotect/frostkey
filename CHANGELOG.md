@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.14.0] — 2026-12-28
+
+### Added
+- **Convert.** Guesses what a text is; Base64, Base32, hex, URL encoding and times.
+
 ## [1.13.0] — 2026-12-28
 
 ### Added

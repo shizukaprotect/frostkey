@@ -62,7 +62,7 @@ after(async () => {
 });
 
 /** Every tool; each is a section with its own address. */
-const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
+const TOOLS = ["strength", "generate", "passphrase", "otp", "encrypt", "sign", "split", "convert", "hash", "jwt", "key", "selftest", "qr", "random"] as const;
 async function go(page: Page, tool: (typeof TOOLS)[number] | "home"): Promise<void> {
   await page.evaluate((id) => { location.hash = id; }, tool);
   await page.waitForSelector(`#${tool}:not([hidden])`);
@@ -786,6 +786,29 @@ test("sign files: a new key signs, the check finds a changed file", async () => 
   await page.click("#check-btn");
   await status("check-status", /does not match/);
   assert.match((await page.getAttribute("#check-status", "class"))!, /err/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("convert: guesses, goes on with the result, and points to other tools", async () => {
+  const { ctx, page, errors } = await open("#convert");
+  const row = (name: string): Promise<string | null> => page.locator("#conv-out tr", { has: page.locator(`th:text-is("${name}")`) }).locator("span").textContent();
+  await page.fill("#conv-in", "NjM2MTY2YzM="); // Base64 of hex
+  assert.equal(await page.textContent("#conv-status"), "Looks like: Base64");
+  assert.equal(await row("Text"), "636166c3");
+  await page.fill("#conv-in", Buffer.from("436166c3a9 ".trim()).toString("base64"));
+  await page.click("#conv-next");
+  assert.equal(await page.textContent("#conv-status"), "Looks like: hex");
+  assert.equal(await row("Text"), "Café");
+  assert.equal(await row("URL"), "Caf%C3%A9");
+  await page.fill("#conv-in", "1700000000");
+  assert.equal(await row("UTC"), "2023-11-14T22:13:20.000Z");
+  await page.selectOption("#conv-from", "base32");
+  assert.match((await page.textContent("#conv-status"))!, /not valid base32/);
+  await page.selectOption("#conv-from", "guess");
+  await page.fill("#conv-in", "eyJhbGciOiJub25lIn0.e30.");
+  await page.click("#conv-tool");
+  await page.waitForSelector("#jwt:not([hidden])");
   assert.deepEqual(errors, []);
   await ctx.close();
 });
