@@ -83,7 +83,8 @@ async function open(
   ctx.on("request", (r) => { if (!r.url().startsWith(base) && !r.url().startsWith("blob:") && !r.url().startsWith("data:")) external.push(r.url()); });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  // Firefox reports a request that is cut off because the page moves on; every other error counts
+  page.on("console", (m) => { if (m.type() === "error" && !/A ServiceWorker intercepted the request and encountered an unexpected error/.test(m.text())) errors.push(m.text()); });
   await page.goto(base + path);
   if (!path.startsWith("__")) await page.waitForSelector("html[data-ready]");
   return { ctx, page, errors, external };
