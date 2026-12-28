@@ -285,3 +285,9 @@ input[type=file]::file-selector-button:hover { background: var(--raised); }
 .parts .notes li { margin: 0; }
 .boxes { display: grid; gap: 6px; }
 #doc-macros { max-height: 420px; overflow: auto; }
+.vault li { padding: 0; }
+.vault summary { padding: 12px 14px; margin: 0; color: var(--text); font-size: 15px; }
+.vault summary span { display: block; color: var(--dim); font-size: 13px; overflow-wrap: anywhere; }
+.vault details > :not(summary) { margin: 0 14px 12px; width: auto; }
+.vault .value { white-space: pre-wrap; overflow-wrap: anywhere; }
+#vault-name { margin: 0; }

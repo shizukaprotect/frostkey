@@ -28,6 +28,7 @@ import { renderLeaks } from "./leak-ui.ts";
 import { renderPage } from "./page-ui.ts";
 import { renderCerts } from "./cert-ui.ts";
 import { renderDoc } from "./doc-ui.ts";
+import { renderVault } from "./vault-ui.ts";
 import { renderRandom } from "./random-ui.ts";
 import { t, fmt, translateError, setLang, lang, numberLocale, type Lang } from "./i18n.ts";
 
@@ -63,10 +64,10 @@ try {
     for (const w of waiting.values()) w.fail(new Error("key derivation failed"));
     waiting.clear();
   };
-  useArgon2((password, salt, params) => new Promise((ok, fail) => {
+  useArgon2((password, salt, params, type) => new Promise((ok, fail) => {
     const id = nextId++;
     waiting.set(id, { ok, fail });
-    worker.postMessage({ id, password: password.slice(), salt: salt.slice(), m: params.m, t: params.t, p: params.p });
+    worker.postMessage({ id, password: password.slice(), salt: salt.slice(), m: params.m, t: params.t, p: params.p, type });
   }));
   useScrypt((password, salt, logN, length) => new Promise((ok, fail) => {
     const id = nextId++;
@@ -1061,6 +1062,7 @@ langButtons.forEach((b) => b.addEventListener("click", () => {
   renderOtp();
   renderSign();
   renderConvert();
+  renderVault();
   renderDoc();
   void renderCerts();
   renderPage();
