@@ -62,7 +62,8 @@ dd { margin: 2px 0 0; font: 600 15px var(--mono); }
 .slider b { color: var(--text); font-family: var(--mono); }
 input[type=range] { accent-color: var(--accent); width: 100%; min-height: 24px; margin: 0; }
 .checks { display: flex; gap: 16px; flex-wrap: wrap; font-family: var(--mono); font-size: 14px; }
-.checks label { min-height: 24px; }
+.checks label, label.check { min-height: 24px; }
+label.check { display: block; margin-bottom: 10px; }
 .checks input { accent-color: var(--accent); }
 .file { color: var(--dim); font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .file input { color: var(--dim); font-size: 13px; min-width: 0; max-width: 100%; }

@@ -410,8 +410,9 @@ showLock();
 $("file-new-key").addEventListener("click", async () => {
   clearFileErrors();
   try {
-    const pair = await newAgeKey();
-    const name = `age-key-${pair.recipient.slice(4, 12)}.txt`;
+    const pair = await newAgeKey($<HTMLInputElement>("file-new-key-pq").checked);
+    const start = pair.recipient.lastIndexOf("1") + 1;
+    const name = `age-key-${pair.recipient.slice(start, start + 8)}.txt`;
     download(new Blob([keyFile(pair)], { type: "text/plain" }), name);
     fileKey.value = `${fileKey.value.trim()}\n${pair.recipient}\n`.trimStart();
     fileStatus(t("keySaved", { name }), true);

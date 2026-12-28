@@ -1025,6 +1025,36 @@ test("works offline after the first visit", async () => {
   await ctx.close();
 });
 
+test("a quantum-safe key pair locks and opens an age file", async () => {
+  const { ctx, page, errors } = await open("#encrypt");
+  const original = join(tmp, "kuantum.txt");
+  await writeFile(original, "yarın da kapalı ❄\n");
+  await page.setInputFiles("#file-in", original);
+  await page.selectOption("#file-format", "age");
+  await page.selectOption("#file-lock", "keys");
+  await page.check("#file-new-key-pq");
+  const [saved] = await Promise.all([page.waitForEvent("download", { timeout: 20_000 }), page.click("#file-new-key")]);
+  assert.match(saved.suggestedFilename(), /^age-key-[a-z0-9]{8}\.txt$/);
+  const keyPath = join(tmp, "pq-key.txt");
+  await saved.saveAs(keyPath);
+  const keyText = await readFile(keyPath, "utf8");
+  assert.match(keyText, /^AGE-SECRET-KEY-PQ-1[A-Z0-9]{58}$/m);
+  assert.match(await page.inputValue("#file-key"), /^age1pq1[a-z0-9]{1952}\n$/);
+  const [enc] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), page.click("#file-btn")]);
+  const encPath = join(tmp, "kuantum.txt.age");
+  await enc.saveAs(encPath);
+  assert.match(await readFile(encPath, "latin1"), /^age-encryption\.org\/v1\n-> mlkem768x25519 /);
+  await page.setInputFiles("#file-in", encPath);
+  await page.waitForFunction(() => document.getElementById("file-btn")?.textContent === "Decrypt & download");
+  await page.fill("#file-key", keyText);
+  const [dec] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), page.click("#file-btn")]);
+  const outPath = join(tmp, "kuantum-out.txt");
+  await dec.saveAs(outPath);
+  assert.equal(await readFile(outPath, "utf8"), "yarın da kapalı ❄\n");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("refuses Wycheproof's forged tokens, keys and ciphertexts in this engine", { skip: FOLDER ? false : "WYCHEPROOF is not set" }, async () => {
   const { ctx, page, errors } = await open();
   const at = (path: string) => `${base}dist/${path}`;
@@ -1032,7 +1062,7 @@ test("refuses Wycheproof's forged tokens, keys and ciphertexts in this engine", 
   const got = await page.evaluate(answers, {
     cases: all,
     from: {
-      core: at("core.js"), ageKeys: at("age-keys.js"), chacha: at("vendor/noble-ciphers/chacha.js"),
+      core: at("core.js"), ageKeys: at("age-keys.js"), mlkem: at("mlkem.js"), chacha: at("vendor/noble-ciphers/chacha.js"),
       hkdf: at("vendor/noble-hashes/hkdf.js"), hmac: at("vendor/noble-hashes/hmac.js"), sha2: at("vendor/noble-hashes/sha2.js"),
     },
   });

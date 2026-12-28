@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ageLockedWith, b64, encryptAge, openAge, type AgeSecret } from "../src/age.ts";
@@ -51,7 +51,7 @@ test("keys are read as age writes them, and mistakes are named", async () => {
   assert.match(pair.identity, /^AGE-SECRET-KEY-1[A-Z0-9]{58}$/);
   const secret = parseIdentities(`\r\n${keyFile(pair)}  \n`);
   assert.equal(secret.length, 1);
-  assert.deepEqual(await ageKeyPair(secret[0]!), pair);
+  assert.deepEqual(await ageKeyPair(secret[0]!.bytes), pair);
   assert.equal(parseRecipients(`${pair.recipient}\n# note\n${pair.recipient.toUpperCase()}\n`).length, 1, "the same key twice counts once");
   assert.throws(() => parseRecipients(pair.identity), /that is a private key/);
   assert.throws(() => parseIdentities(pair.recipient), /that is a public key/);
@@ -122,4 +122,70 @@ test("keys and files are exchanged with the age CLI", { skip: !hasAge && "age CL
   const file = new Uint8Array(readFileSync(at("theirs.age")));
   assert.deepEqual(await dec(file, theirs), data);
   assert.deepEqual(await dec(file, ours.identity), data);
+});
+
+// ---------- quantum-safe keys ----------
+test("quantum-safe keys: the example of the age specification, and a file that age 1.3.2 made", async () => {
+  const { recipient } = await ageKeyPair(hex("31bda90fbf9fccdde5cfc0ed5a0378c5ea67ea193d7938b03b8c5dabb9a67de3"), true);
+  assert.equal(createHash("sha256").update(recipient).digest("hex"), "a091dd7e0ee9d62b75173dcc98441a0424baa941e66a8776e570a4ae60ff61ea");
+  const pair = await ageKeyPair(new Uint8Array(32).fill(7), true);
+  const file = new Uint8Array(readFileSync(new URL("./fixtures/pq.txt.age", import.meta.url)));
+  assert.equal(new TextDecoder().decode(await dec(file, pair.identity)), "kuantuma dayanıklı ❄\n");
+});
+
+test("quantum-safe keys open what was locked for them, and nothing else does", async () => {
+  const [a, b, c, old] = [await newAgeKey(true), await newAgeKey(true), await newAgeKey(true), await newAgeKey()];
+  for (const n of [0, 1, 70_000]) {
+    const data = random(n), file = await enc(data, a.recipient, b.recipient);
+    assert.deepEqual(await dec(file, a.identity), data);
+    assert.deepEqual(await dec(file, old.identity, c.identity, b.identity), data);
+    await assert.rejects(dec(file, c.identity, old.identity), /none of these keys/);
+  }
+  await assert.rejects(enc(random(1), a.recipient, old.recipient), /cannot open the same file/);
+  // the same 32 bytes as a key of the other kind do not fit
+  const asOld = bech32("age-secret-key-", parseIdentities(a.identity)[0]!.bytes).toUpperCase();
+  await assert.rejects(dec(await enc(random(1), a.recipient), asOld), /none of these keys/);
+});
+
+test("a hundred quantum-safe recipients still make a header that can be read back", async () => {
+  const pair = await newAgeKey(true), key = parseRecipients(pair.recipient)[0]!;
+  const file = await collect(encryptAge(bytesSource(random(9)), { recipients: Array.from({ length: 100 }, () => key) }));
+  assert.equal((await dec(file, pair.identity)).length, 9);
+});
+
+test("quantum-safe keys and headers with a mistake are refused", async () => {
+  const pair = await newAgeKey(true), key = unbech32(pair.recipient)!.data;
+  assert.throws(() => parseRecipients(pair.identity), /that is a private key/);
+  assert.throws(() => parseIdentities(pair.recipient), /that is a public key/);
+  assert.throws(() => parseRecipients(bech32("age1pq", key.slice(1))), /line 1/);
+  const tooLarge = key.slice();
+  tooLarge[0] = 0xff;
+  tooLarge[1]! |= 0x0f; // 4095, not below q
+  assert.throws(() => parseRecipients(bech32("age1pq", tooLarge)), /line 1/);
+  assert.throws(() => parseIdentities(bech32("age-secret-key-pq-", random(31))), /line 1/);
+  const file = await enc(random(50), pair.recipient);
+  for (let i = 0; i < file.length; i += i < 1600 ? 37 : 1) {
+    const bad = file.slice();
+    bad[i]! ^= 1;
+    await assert.rejects(dec(bad, pair.identity), Error, `byte ${i}`);
+  }
+  const head = (stanza: string): Bytes => new TextEncoder().encode(`age-encryption.org/v1\n${stanza}--- ${b64(new Uint8Array(32))}\n${"x".repeat(40)}`);
+  const share = b64(random(1120)), body = b64(random(32));
+  for (const bad of [`-> mlkem768x25519\n${body}\n`, `-> mlkem768x25519 ${share} x\n${body}\n`, `-> mlkem768x25519 ${b64(random(1119))}\n${body}\n`, `-> mlkem768x25519 ${share}\n${b64(random(33))}\n`]) {
+    await assert.rejects(dec(head(bad), pair.identity), /malformed/);
+  }
+});
+
+const ageVersion = spawnSync("age", ["--version"], { encoding: "utf8" }).stdout?.match(/(\d+)\.(\d+)/);
+const newAge = ageVersion && (Number(ageVersion[1]) > 1 || Number(ageVersion[2]) >= 3);
+test("quantum-safe files are exchanged with the age CLI", { skip: !newAge && "needs age 1.3 or newer" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fk-age-pq-"));
+  const at = (name: string): string => join(dir, name);
+  const pair = await newAgeKey(true), data = random(65536 + 99);
+  writeFileSync(at("key.txt"), keyFile(pair));
+  writeFileSync(at("plain"), data);
+  writeFileSync(at("ours.age"), await enc(data, (await newAgeKey(true)).recipient, pair.recipient));
+  assert.deepEqual(new Uint8Array(execFileSync("age", ["-d", "-i", at("key.txt"), at("ours.age")], { maxBuffer: 1 << 24 })), data);
+  execFileSync("age", ["-r", pair.recipient, "-o", at("theirs.age"), at("plain")]);
+  assert.deepEqual(await dec(new Uint8Array(readFileSync(at("theirs.age"))), pair.identity), data);
 });
