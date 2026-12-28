@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.21.0] — 2026-12-28
+
+### Added
+- **Check a document** (Word, Excel, PowerPoint, OpenDocument, RTF, PDF): macros and scripts, parts loaded from elsewhere,
+  attached files, hidden content, and who wrote it.
+
 ## [1.20.0] — 2026-12-28
 
 ### Added
