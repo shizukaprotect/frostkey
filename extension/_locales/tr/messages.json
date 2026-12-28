@@ -1,0 +1,49 @@
+{
+  "name": {
+    "message": "FrostKey Yapıştırma Koruması"
+  },
+  "short": {
+    "message": "Yapıştırma Koruması"
+  },
+  "about": {
+    "message": "Yapıştırdığın parola ya da anahtar bir siteye veya yapay zekâ sohbetine gitmeden önce sorar. İnternetsiz çalışır."
+  },
+  "title": {
+    "message": "Parola ya da anahtar yapıştırıyorsun"
+  },
+  "where": {
+    "message": "$SITE$ henüz almadı. Bulunanlar:",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "thisPage": {
+    "message": "Bu sayfa"
+  },
+  "removed": {
+    "message": "[silindi]"
+  },
+  "safe": {
+    "message": "Karartıp yapıştır"
+  },
+  "all": {
+    "message": "Olduğu gibi yapıştır"
+  },
+  "none": {
+    "message": "Vazgeç"
+  },
+  "offHere": {
+    "message": "Yapıştır ve bu sitede bir daha sorma"
+  },
+  "offList": {
+    "message": "Kapalı olduğu siteler"
+  },
+  "offNone": {
+    "message": "Yok. Koruma her yerde açık."
+  },
+  "turnOn": {
+    "message": "Aç"
+  }
+}

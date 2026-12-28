@@ -303,3 +303,4 @@ input[type=file]::file-selector-button:hover { background: var(--raised); }
 .tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .tags button[aria-pressed=true] { border-color: var(--accent); background: var(--wash); }
 .report progress { width: 100%; }
+.steps { margin: 0; padding-left: 20px; color: var(--soft); font-size: 15px; display: grid; gap: 4px; }

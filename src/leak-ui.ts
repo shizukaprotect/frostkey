@@ -1,5 +1,6 @@
 // The "Find leaked keys" tool: shows what should not be shared, and makes a copy without it.
 import { lang, t } from "./i18n.ts";
+import { named } from "./leak-names.ts";
 import type { Leak } from "./leak.ts";
 import { $, copy, download, errText, setStatus } from "./ui.ts";
 
@@ -8,25 +9,12 @@ const MAX = 5_000_000;
 let name = "", leaks: Leak[] = [], text = "", safe = "", run = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-/** The rules carry English names; the words that repeat are translated. */
-const WORDS_TR: [RegExp, string][] = [
-  [/^Secret-looking value$/, "Gizli olabilecek bir değer"], [/^High-entropy value assigned to a secret-looking name$/, "Gizli bir ada atanmış rastgele değer"], [/^Private key \(PEM\)$/, "Özel anahtar (PEM)"],
-  [/^PuTTY private key file$/, "PuTTY özel anahtar dosyası"], [/^Password in a connection URL$/, "Bağlantı adresindeki parola"], [/^Password in a SQL statement$/, "SQL komutundaki parola"], [/^Password passed to curl -u$/, "curl komutundaki parola"],
-  [/^HTTP Basic credentials.*/, "HTTP Basic kullanıcı adı ve parolası"], [/^Registry credentials in (an? )?(.+) file$/, "$2 dosyasındaki giriş bilgisi"],
-  [/personal access token/i, "kişisel erişim jetonu"], [/access token/i, "erişim jetonu"], [/refresh token/i, "yenileme jetonu"], [/\btoken\b/i, "jetonu"], [/client secret/i, "istemci sırrı"], [/client ID/i, "istemci kimliği"], [/private key/i, "özel anahtarı"],
-  [/secret key/i, "gizli anahtarı"], [/access key ID/i, "erişim anahtarı kimliği"], [/access key/i, "erişim anahtarı"], [/API key/i, "API anahtarı"], [/\bkey\b/i, "anahtarı"], [/\bpassword\b/i, "parolası"], [/\bsecret\b/i, "sırrı"], [/incoming webhook URL|webhook URL/i, "webhook adresi"],
-];
-function named(about: string): string {
-  if (lang() !== "tr") return about;
-  for (const [re, tr] of WORDS_TR) if (re.test(about)) return about.replace(re, tr);
-  return about;
-}
 const preview = (value: string): string => (value.length > 20 ? `${value.slice(0, 4).replace(/\s/g, " ")}••••••` : "••••••");
 
 export function renderLeaks(): void {
   $("leak-out").replaceChildren(...leaks.slice(0, 200).map((l) => {
     const item = document.createElement("li"), title = document.createElement("b"), where = Object.assign(document.createElement("p"), { className: "hint" });
-    title.textContent = named(l.about);
+    title.textContent = named(l.about, lang());
     const value = Object.assign(document.createElement("code"), { textContent: preview(text.slice(l.start, l.end)), translate: false });
     where.append(t("leakLine", { n: l.line }), " · ", value, ...(l.sure ? [` · ${t("leakSure", { p: Math.round(l.sure * 100) })}`] : []));
     item.append(title, where);

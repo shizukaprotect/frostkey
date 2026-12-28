@@ -311,6 +311,17 @@ Frostkey</pre>
         <button id="leak-download" class="ghost" type="button" data-i18n="saveFile">Save as a file</button>
       </div>
       <ol id="leak-out" class="parts"></ol>
+      <details><summary data-i18n="guardTitle">Browser extension: warns while you paste</summary>
+        <div class="ask">
+          <p class="hint" data-i18n="guardAbout">Asks before a password or key that you paste reaches a website or AI chat. For computers, not for phones.</p>
+          <p><a href="extension/frostkey-paste-guard.zip" download data-i18n="guardGet">Download the extension (ZIP)</a></p>
+          <ol class="steps">
+            <li data-i18n="guardStep1">Unpack the ZIP into a folder.</li>
+            <li data-i18n-html="guardStep2">Open <code>chrome://extensions</code> and turn on developer mode.</li>
+            <li data-i18n="guardStep3">Press “Load unpacked” and choose the folder.</li>
+          </ol>
+        </div>
+      </details>
       <p class="hint" data-i18n="leakCare">Already shared a key? Replace it: deleting the text is not enough.</p>
     </section>
 
@@ -643,7 +654,7 @@ Frostkey</pre>
     <p id="announce" class="sr-only" role="status"></p>
   </main>
 
-  <footer><span id="version" translate="no">v1.25.0</span> · <a href="SHA256SUMS" data-i18n="checksums">checksums</a> · MIT · <a href="https://github.com/shizukaprotect/frostkey" data-i18n="source">source</a> · <span data-i18n="by">by</span> <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
+  <footer><span id="version" translate="no">v1.26.0</span> · <a href="SHA256SUMS" data-i18n="checksums">checksums</a> · MIT · <a href="https://github.com/shizukaprotect/frostkey" data-i18n="source">source</a> · <span data-i18n="by">by</span> <a href="https://github.com/shizukaprotect">SHIZUKA</a></footer>
   </div>
 
   <dialog id="palette" aria-label="Find a tool" data-i18n-aria-label="findTool">

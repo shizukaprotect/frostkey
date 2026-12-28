@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "_extension/build"
+  },
+  "include": [
+    "extension"
+  ]
+}

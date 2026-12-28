@@ -328,10 +328,10 @@ export function scanLine(line: string, file = ""): Hit[] {
   return hits;
 }
 
-/** Everything in a text, by place. `pause` is called now and then, so that a page stays alive. */
-export async function findLeaks(text: string, file = "", pause?: (done: number) => Promise<void>): Promise<Leak[]> {
+/** Goes through a text line by line and says how far it is, so that the caller can take breaks. */
+function* walk(text: string, file: string): Generator<number, Leak[]> {
   const out: Leak[] = [];
-  let at = 0, number = 0, clock = Date.now(), keyUntil = -1;
+  let at = 0, number = 0, keyUntil = -1;
   for (const raw of text.split("\n")) {
     const line = raw.replace(/\r$/, "");
     number++;
@@ -345,9 +345,23 @@ export async function findLeaks(text: string, file = "", pause?: (done: number) 
       out.push({ rule: h.rule, about: h.about, high: h.high, start, end, line: number, ...(h.sure !== undefined ? { sure: h.sure } : {}) });
     }
     at += raw.length + 1;
-    if (pause && Date.now() - clock > 40) { await pause(at / text.length); clock = Date.now(); }
+    yield at / text.length;
   }
   return out.sort((a, b) => a.start - b.start || b.end - a.end);
+}
+/** Everything in a text, by place, at once. */
+export function findLeaksNow(text: string, file = ""): Leak[] {
+  const steps = walk(text, file);
+  for (;;) { const step = steps.next(); if (step.done) return step.value; }
+}
+/** The same for long texts. `pause` is called now and then, so that a page stays alive. */
+export async function findLeaks(text: string, file = "", pause?: (done: number) => Promise<void>): Promise<Leak[]> {
+  const steps = walk(text, file);
+  for (let clock = Date.now(); ;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    if (pause && Date.now() - clock > 40) { await pause(step.value); clock = Date.now(); }
+  }
 }
 /** The text with every finding blacked out. */
 export function redact(text: string, leaks: Leak[], label: string): string {

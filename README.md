@@ -43,6 +43,7 @@ Android, it is also in the share menu.
 | **Convert** | Says what a text is and shows it in Base64, Base32, hex and URL encoding, or as a time | A guess by form: strict decoding first, and plain text when in doubt. Points to the right tool for a JWT, key or signature |
 | **Read a QR code** | From the camera, a picture or a pasted screenshot | Own reader: finds the code at an angle or in shadow and repairs damage (Reed-Solomon). Shows a link and its host, never opens it |
 | **Check a link** | Examines a link, or every link of a message, without opening it | Works offline, so it judges only the address: its real owner, imitations of well-known names, look-alike letters, `@` tricks, invisible characters, links inside links. Makes a copy without tracking tags |
+| **Paste Guard** | A [browser extension](extension/README.md) that asks before a pasted password or key reaches a website or AI chat | The same rules and classifier as below, in the page before its own scripts. Sends nothing |
 | **Find leaked keys** | Finds passwords, tokens and private keys in a text or file, and makes a copy without them | The 251 content rules and the classifier of [HushHound](https://github.com/shizukaprotect/hushhound), which also scans Git histories, archives and encoded values |
 | **Locked page** | Puts a note and a file into one HTML file that opens with a password | AES-256-GCM, key from PBKDF2-SHA-256 with 1,000,000 rounds (built into every browser). The page needs no FrostKey and no network, and forbids itself every request |
 | **Read a certificate** | Names, validity, issuer, key and fingerprints of a certificate or chain, with warnings | X.509 (RFC 5280), own parser; signatures checked along the chain with WebCrypto. Knows no list of trusted authorities and no revocation |
@@ -198,6 +199,7 @@ src/cert.ts             the certificate reader (cert-ui.ts: the tool)
 src/doc.ts              the document check (doc-ui.ts: the tool), ole.ts and zip.ts: the containers
 src/audit.ts            the report on the passwords of a vault
 src/vault.ts            KeePass vaults (vault-ui.ts: the tool), streams.ts: ChaCha20 and Salsa20
+extension/              Paste Guard, the browser extension (scripts/extension.mjs builds it)
 src/any.ts              the box on the start page (any-ui.ts)
 src/signal.ts           the handshake as a QR code (send-ui.ts: the tool), transfer.ts, camera.ts
 src/random.ts           UUIDs (random-ui.ts: the tool)

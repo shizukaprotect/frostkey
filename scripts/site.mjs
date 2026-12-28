@@ -14,6 +14,8 @@ await rm(site, { recursive: true, force: true });
 await mkdir(join(site, "src"), { recursive: true });
 for (const p of ["index.html", "sw.js", "manifest.webmanifest", "NOTICE", "NOTICE", "icons", "fonts", "dist"]) await cp(join(root, p), join(site, p), { recursive: true });
 await cp(join(root, "src/style.css"), join(site, "src/style.css"));
+await mkdir(join(site, "extension"));
+await cp(join(root, "_extension/frostkey-paste-guard.zip"), join(site, "extension/frostkey-paste-guard.zip"));
 
 const commit = process.env["GITHUB_SHA"] ?? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 await writeFile(join(site, "BUILD"), `${commit}\n`);
