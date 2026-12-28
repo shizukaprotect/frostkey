@@ -14,6 +14,8 @@
 - **Self-test tab.** Checks every primitive against published answers (RFC and NIST) in the browser
   you use, and that wrong passwords and damaged text, `.fkey` and `.age` files are refused.
 - Tests that change every byte and cut at every length of encrypted text and files.
+- Tests against Wycheproof, a collection of forged tokens, keys and ciphertexts, in Node and in Chromium,
+  Firefox and WebKit.
 
 ### Changed
 - **Keyboard.** Hashes and key fingerprints have a *Copy* button; before, only a click on the text

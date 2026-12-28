@@ -22,6 +22,16 @@ npm run typecheck
 npm run test:e2e       # browser tests (BROWSER=firefox or webkit for other engines)
 ```
 
+CI also runs FrostKey against [Wycheproof](https://github.com/C2SP/wycheproof), a collection of forged
+tokens, keys and ciphertexts. The files are not copied into this repository. To run it yourself:
+
+```sh
+git clone --depth 1 https://github.com/C2SP/wycheproof
+WYCHEPROOF=$PWD/wycheproof/testvectors_v1 npm test
+```
+
+The cases where FrostKey differs on purpose are listed, with the reason, in `test/helpers/wycheproof.ts`.
+
 ## Ground rules for changes
 
 - **No new runtime dependencies** without discussion. The two we have (`@noble/hashes`,

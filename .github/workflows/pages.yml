@@ -23,10 +23,21 @@ jobs:
         run: if [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund; fi
       - name: Install the age CLI (for the interoperability tests)
         run: sudo apt-get install -y --no-install-recommends age
+      # Forged tokens, keys and ciphertexts; the commit is fixed so that a change there cannot change our result.
+      - name: Fetch the Wycheproof vectors
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: C2SP/wycheproof
+          ref: cb2308fa39a7451e03405ef4796d62dc9924d82d
+          path: wycheproof
+          sparse-checkout: testvectors_v1
+          persist-credentials: false
       # Failures are echoed as annotations so they are readable without opening the logs.
       - name: Type-check
         run: npm run typecheck > typecheck.log 2>&1 || { sed 's/^/::error title=typecheck::/' typecheck.log; exit 1; }
       - name: Test
+        env:
+          WYCHEPROOF: ${{ github.workspace }}/wycheproof/testvectors_v1
         run: npm test > test.log 2>&1 || { grep -E "not ok|Error|error|expected|actual" test.log | head -40 | sed 's/^/::error title=test::/'; exit 1; }
 
   e2e:
@@ -48,8 +59,19 @@ jobs:
         run: if [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund; fi
       - name: Install the age CLI
         run: sudo apt-get install -y --no-install-recommends age
+      # Forged tokens, keys and ciphertexts; the commit is fixed so that a change there cannot change our result.
+      - name: Fetch the Wycheproof vectors
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: C2SP/wycheproof
+          ref: cb2308fa39a7451e03405ef4796d62dc9924d82d
+          path: wycheproof
+          sparse-checkout: testvectors_v1
+          persist-credentials: false
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - name: Browser tests (${{ matrix.browser }})
+        env:
+          WYCHEPROOF: ${{ github.workspace }}/wycheproof/testvectors_v1
         run: npm run test:e2e > e2e.log 2>&1 || { { grep -E "^not ok|error:|expected|actual|waiting for|Error:|nhandled" e2e.log | head -50; tail -15 e2e.log; } | sed "s/^/::error title=e2e ${{ matrix.browser }}::/"; exit 1; }
 
   deploy:

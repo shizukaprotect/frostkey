@@ -57,4 +57,5 @@ privately (see [SECURITY.md](../SECURITY.md)).
 
 Test vectors and fixtures: RFC 9106 (Argon2), files made by the age CLI and openssl in
 `test/fixtures/`, cross-checks against an independent Argon2 in `test/reference/`, and systematic damage to every
-format in `test/negative.test.ts`.
+format in `test/negative.test.ts`. CI also runs the JWT, X25519, AES-GCM, ChaCha20-Poly1305, HKDF and HMAC code
+against [Wycheproof](https://github.com/C2SP/wycheproof) in Node, Chromium, Firefox and WebKit.
